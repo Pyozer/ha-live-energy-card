@@ -14,7 +14,8 @@
     "url": "https://github.com/Pyozer/ha-live-energy-card/issues"
   },
   "scripts": {
-    "dev": "vite",
+    "dev": "vite --open /demo/",
+    "dev:editor": "vite --open /demo/editor.html",
     "build": "tsc --noEmit && vite build",
     "build:demo": "vite build --config vite.demo.config.ts",
     "watch": "vite build --watch --mode development",

@@ -3,282 +3,945 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Live Energy Card · Demo</title>
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      try {
+        const s = localStorage.getItem('lec-demo-theme');
+        if (s === 'light' || s === 'dark') {
+          document.querySelector('meta[name="color-scheme"]').content = s;
+          document.documentElement.dataset.theme = s;
+        } else if (matchMedia('(prefers-color-scheme: dark)').matches) {
+          document.documentElement.dataset.theme = 'dark';
+        }
+      } catch {}
+    </script>
+    <title>Live Energy Card · Interactive Demo</title>
+    <meta
+      name="description"
+      content="Interactive showcase of Live Energy Card, a modern animated energy flow card for Home Assistant."
+    />
     <link rel="icon" type="image/svg+xml" href="../docs/logo.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link
-      href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <style>
       :root {
-        color-scheme: light;
-        --primary-background-color: #f4f5f7;
-        --secondary-background-color: #eceef1;
+        color-scheme: light dark;
+        --primary-background-color: #f3f5f8;
+        --secondary-background-color: #e9edf2;
         --card-background-color: #ffffff;
-        --primary-text-color: #1f2328;
-        --secondary-text-color: #6b7280;
-        --divider-color: rgba(0, 0, 0, 0.1);
-        --primary-color: #03a9f4;
-        --ha-card-border-radius: 16px;
-        --ha-card-border-color: rgba(0, 0, 0, 0.06);
-        --ha-card-box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 8px 24px -12px rgba(16, 24, 40, 0.12);
-        --panel-bg: rgba(255, 255, 255, 0.86);
+        --primary-text-color: #16181d;
+        --secondary-text-color: #646c79;
+        --divider-color: rgba(15, 23, 42, 0.09);
+        --primary-color: #007aff;
+        --ha-card-border-radius: 18px;
+        --ha-card-border-color: rgba(15, 23, 42, 0.06);
+        --ha-card-box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 12px 32px -12px rgba(15, 23, 42, 0.14);
+        --panel-bg: rgba(255, 255, 255, 0.78);
+        --surface-hover: rgba(15, 23, 42, 0.045);
+        --surface-active: rgba(0, 122, 255, 0.12);
+        --accent-solar: #ff9500;
+        --accent-battery: #34c759;
+        --accent-grid: #007aff;
+        --ease: cubic-bezier(0.32, 0.72, 0, 1);
       }
-      :root[data-theme='dark'] {
+
+      :root:has(> head > meta[name='color-scheme'][content='dark']) {
         color-scheme: dark;
-        --primary-background-color: #111318;
-        --secondary-background-color: #1b1e24;
-        --card-background-color: #1c1f26;
-        --primary-text-color: #e6e8eb;
-        --secondary-text-color: #9aa1ab;
-        --divider-color: rgba(255, 255, 255, 0.1);
-        --ha-card-border-color: rgba(255, 255, 255, 0.06);
-        --ha-card-box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 32px -16px rgba(0, 0, 0, 0.6);
-        --panel-bg: rgba(28, 31, 38, 0.9);
       }
+
+      :root:has(> head > meta[name='color-scheme'][content='light']) {
+        color-scheme: light;
+      }
+
+      :root[data-theme='dark'] {
+        --primary-background-color: #0e1015;
+        --secondary-background-color: #181c24;
+        --card-background-color: #171a21;
+        --primary-text-color: #eef0f4;
+        --secondary-text-color: #8f98a6;
+        --divider-color: rgba(255, 255, 255, 0.09);
+        --primary-color: #0a84ff;
+        --ha-card-border-color: rgba(255, 255, 255, 0.07);
+        --ha-card-box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35), 0 18px 40px -16px rgba(0, 0, 0, 0.65);
+        --panel-bg: rgba(23, 26, 33, 0.8);
+        --surface-hover: rgba(255, 255, 255, 0.06);
+        --surface-active: rgba(10, 132, 255, 0.2);
+        --accent-solar: #ff9f0a;
+        --accent-battery: #30d158;
+        --accent-grid: #0a84ff;
+      }
+
       * {
         box-sizing: border-box;
       }
+
       body {
         margin: 0;
         min-height: 100vh;
         font-family:
-          Roboto,
-          system-ui,
+          Inter,
           -apple-system,
+          BlinkMacSystemFont,
           'Segoe UI',
+          Roboto,
           sans-serif;
         color: var(--primary-text-color);
-        /* Same background as the "Énergie" view of the Foyer dashboard. */
         background:
-          radial-gradient(900px 600px at 0% 0%, rgba(255, 196, 0, 0.2), transparent 65%),
-          radial-gradient(800px 600px at 100% 15%, rgba(120, 220, 90, 0.16), transparent 65%),
-          radial-gradient(900px 700px at 40% 120%, rgba(255, 130, 40, 0.12), transparent 70%),
+          radial-gradient(960px 620px at 8% -5%, rgba(255, 159, 10, 0.16), transparent 62%),
+          radial-gradient(840px 580px at 94% 12%, rgba(52, 199, 89, 0.13), transparent 62%),
+          radial-gradient(800px 640px at 45% 115%, rgba(0, 122, 255, 0.11), transparent 68%),
           var(--primary-background-color);
         background-attachment: fixed;
-        transition: background-color 0.3s ease;
+        -webkit-font-smoothing: antialiased;
+        transition: background-color 0.25s ease;
       }
-      .page {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) 380px;
-        gap: 24px;
-        padding: 24px;
-        align-items: start;
+
+      /* --- Top header ------------------------------------------------------------------------ */
+
+      .topbar {
+        max-width: 1380px;
+        margin: 0 auto;
+        padding: 16px 24px 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
       }
-      @media (max-width: 900px) {
-        .page {
-          grid-template-columns: 1fr;
-          padding: 16px;
-        }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
       }
-      .preview {
+
+      .brand img {
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        flex: none;
+      }
+
+      .brand-text {
         display: flex;
         flex-direction: column;
-        gap: 12px;
-        align-items: center;
-        position: sticky;
-        top: 24px;
+        gap: 1px;
+        min-width: 0;
       }
-      @media (max-width: 900px) {
-        .preview {
+
+      .brand-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 17px;
+        font-weight: 650;
+        letter-spacing: -0.02em;
+        margin: 0;
+      }
+
+      .version-pill {
+        font-size: 11px;
+        font-weight: 600;
+        padding: 2px 7px;
+        border-radius: 999px;
+        background: var(--secondary-background-color);
+        color: var(--secondary-text-color);
+        letter-spacing: 0;
+      }
+
+      .brand-sub {
+        font-size: 12.5px;
+        color: var(--secondary-text-color);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .topbar-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .pill-btn,
+      .pill-link {
+        appearance: none;
+        font: inherit;
+        font-size: 12.5px;
+        font-weight: 500;
+        height: 34px;
+        padding: 0 12px;
+        border-radius: 999px;
+        border: 1px solid var(--divider-color);
+        background: var(--panel-bg);
+        backdrop-filter: blur(10px);
+        color: var(--primary-text-color);
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        text-decoration: none;
+        user-select: none;
+        transition:
+          border-color 0.2s ease,
+          background-color 0.2s ease,
+          color 0.2s ease;
+      }
+
+      .pill-btn:hover,
+      .pill-link:hover {
+        border-color: color-mix(in srgb, var(--primary-color) 55%, var(--divider-color));
+      }
+
+      .pill-btn:focus-visible,
+      .pill-link:focus-visible,
+      .preset-btn:focus-visible,
+      .tab-btn:focus-visible,
+      .seg-btn:focus-visible,
+      .toggle-row input:focus-visible {
+        outline: 2px solid var(--primary-color);
+        outline-offset: 2px;
+      }
+
+      .pill-btn.is-active {
+        background: var(--surface-active);
+        border-color: color-mix(in srgb, var(--primary-color) 45%, transparent);
+        color: var(--primary-color);
+      }
+
+      .pill-link.hacs {
+        background: #41bdf5;
+        border-color: #41bdf5;
+        color: #0b1924;
+        font-weight: 600;
+      }
+
+      .pill-link.hacs:hover {
+        background: #2ab2f2;
+        border-color: #2ab2f2;
+      }
+
+      .live-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--secondary-text-color);
+        opacity: 0.45;
+        transition:
+          background-color 0.2s ease,
+          opacity 0.2s ease;
+      }
+
+      .pill-btn.is-active .live-dot {
+        background: var(--accent-battery);
+        opacity: 1;
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-battery) 25%, transparent);
+      }
+
+      .segmented {
+        display: inline-flex;
+        padding: 3px;
+        border-radius: 999px;
+        border: 1px solid var(--divider-color);
+        background: var(--panel-bg);
+        backdrop-filter: blur(10px);
+      }
+
+      .seg-btn {
+        appearance: none;
+        font: inherit;
+        font-size: 12px;
+        font-weight: 500;
+        border: none;
+        background: transparent;
+        color: var(--secondary-text-color);
+        padding: 4px 10px;
+        border-radius: 999px;
+        cursor: pointer;
+        transition:
+          background-color 0.2s ease,
+          color 0.2s ease;
+      }
+
+      .seg-btn:hover {
+        color: var(--primary-text-color);
+      }
+
+      .seg-btn[aria-pressed='true'] {
+        background: var(--card-background-color);
+        color: var(--primary-text-color);
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+      }
+
+      .icon-svg {
+        width: 15px;
+        height: 15px;
+        fill: currentColor;
+        flex: none;
+      }
+
+      /* --- Scenario strip -------------------------------------------------------------------- */
+
+      .scenarios-wrap {
+        max-width: 1380px;
+        margin: 18px auto 0;
+        padding: 0 24px;
+      }
+
+      .scenarios {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        overflow-x: auto;
+        padding: 2px 2px 6px;
+        scrollbar-width: thin;
+      }
+
+      .preset-btn {
+        appearance: none;
+        font: inherit;
+        font-size: 13px;
+        font-weight: 500;
+        padding: 8px 14px;
+        border-radius: 999px;
+        border: 1px solid var(--divider-color);
+        background: var(--panel-bg);
+        backdrop-filter: blur(10px);
+        color: var(--primary-text-color);
+        cursor: pointer;
+        white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        transition:
+          transform 0.15s var(--ease),
+          border-color 0.2s ease,
+          background-color 0.2s ease,
+          color 0.2s ease,
+          box-shadow 0.2s ease;
+      }
+
+      .preset-btn:hover {
+        border-color: color-mix(in srgb, var(--primary-color) 45%, var(--divider-color));
+      }
+
+      .preset-btn:active {
+        transform: scale(0.97);
+      }
+
+      .preset-btn[aria-pressed='true'] {
+        background: var(--primary-color);
+        border-color: var(--primary-color);
+        color: #fff;
+        box-shadow: 0 4px 14px -4px color-mix(in srgb, var(--primary-color) 65%, transparent);
+      }
+
+      /* --- Workspace ------------------------------------------------------------------------- */
+
+      .workspace {
+        max-width: 1380px;
+        margin: 14px auto 0;
+        padding: 0 24px 36px;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 368px;
+        gap: 24px;
+        align-items: start;
+      }
+
+      @media (max-width: 980px) {
+        .topbar,
+        .scenarios-wrap,
+        .workspace {
+          padding-left: 16px;
+          padding-right: 16px;
+        }
+        .workspace {
+          grid-template-columns: 1fr;
+          gap: 18px;
+        }
+      }
+
+      /* --- Stage (left) ---------------------------------------------------------------------- */
+
+      .stage-col {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 14px;
+        position: sticky;
+        top: 18px;
+      }
+
+      @media (max-width: 980px) {
+        .stage-col {
           position: static;
         }
       }
-      .preview-head {
-        width: 100%;
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        font-size: 20px;
-        font-weight: 500;
-      }
-      .preview-head small {
-        font-size: 13px;
-        color: var(--secondary-text-color);
-        font-weight: 400;
-      }
+
       .frame {
         width: 100%;
-        transition: max-width 0.2s ease;
+        transition: max-width 0.25s var(--ease);
       }
-      .panel {
+
+      .viewport-bar {
+        width: 100%;
+        max-width: 640px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        padding: 8px 14px;
+        border-radius: 999px;
         background: var(--panel-bg);
-        backdrop-filter: blur(12px);
+        backdrop-filter: blur(10px);
         border: 1px solid var(--divider-color);
-        border-radius: 16px;
+        font-size: 12px;
+        color: var(--secondary-text-color);
+      }
+
+      .viewport-presets {
+        display: inline-flex;
+        gap: 4px;
+      }
+
+      .vp-btn {
+        appearance: none;
+        font: inherit;
+        font-size: 11.5px;
+        font-weight: 500;
+        border: none;
+        background: transparent;
+        color: var(--secondary-text-color);
+        padding: 4px 8px;
+        border-radius: 999px;
+        cursor: pointer;
+        transition:
+          background-color 0.18s ease,
+          color 0.18s ease;
+      }
+
+      .vp-btn:hover {
+        color: var(--primary-text-color);
+        background: var(--surface-hover);
+      }
+
+      .vp-btn.is-active {
+        background: var(--surface-active);
+        color: var(--primary-color);
+      }
+
+      .viewport-slider {
+        flex: 1 1 130px;
+        max-width: 200px;
+        margin: 0;
+        accent-color: var(--primary-color);
+      }
+
+      .viewport-size {
+        font-variant-numeric: tabular-nums;
+        min-width: 46px;
+        text-align: right;
+        font-weight: 500;
+      }
+
+      /* --- Sidebar panel (right) ------------------------------------------------------------- */
+
+      .sidebar {
+        background: var(--panel-bg);
+        backdrop-filter: blur(14px);
+        border: 1px solid var(--divider-color);
+        border-radius: 20px;
+        overflow: hidden;
+        box-shadow: 0 4px 20px -10px rgba(0, 0, 0, 0.12);
+      }
+
+      .tabs {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 4px;
+        padding: 6px;
+        border-bottom: 1px solid var(--divider-color);
+        background: color-mix(in srgb, var(--secondary-background-color) 55%, transparent);
+      }
+
+      .tab-btn {
+        appearance: none;
+        font: inherit;
+        font-size: 13px;
+        font-weight: 550;
+        padding: 8px 10px;
+        border: none;
+        border-radius: 12px;
+        background: transparent;
+        color: var(--secondary-text-color);
+        cursor: pointer;
+        transition:
+          background-color 0.2s ease,
+          color 0.2s ease,
+          box-shadow 0.2s ease;
+      }
+
+      .tab-btn:hover {
+        color: var(--primary-text-color);
+      }
+
+      .tab-btn[aria-selected='true'] {
+        background: var(--card-background-color);
+        color: var(--primary-text-color);
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+      }
+
+      .tab-panel {
         padding: 16px;
         display: flex;
         flex-direction: column;
         gap: 18px;
       }
-      .panel h2 {
-        font-size: 12px;
+
+      .tab-panel[hidden] {
+        display: none;
+      }
+
+      .group {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .group-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .group-title {
+        font-size: 11px;
+        font-weight: 650;
         text-transform: uppercase;
         letter-spacing: 0.08em;
         color: var(--secondary-text-color);
-        margin: 0 0 8px;
-        font-weight: 600;
+        margin: 0;
       }
-      .row {
-        display: grid;
-        grid-template-columns: 112px 1fr 64px;
-        gap: 8px;
+
+      .group-hint {
+        font-size: 11.5px;
+        color: var(--secondary-text-color);
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* --- Sliders --------------------------------------------------------------------------- */
+
+      .slider-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .slider-item {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .slider-head {
+        display: flex;
         align-items: center;
+        justify-content: space-between;
+        gap: 8px;
         font-size: 13px;
-        margin-bottom: 4px;
       }
-      .row output {
-        text-align: right;
+
+      .slider-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        font-weight: 500;
+        min-width: 0;
+      }
+
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        flex: none;
+        background: var(--dot, var(--secondary-text-color));
+      }
+
+      .slider-value {
+        font-size: 12.5px;
+        font-weight: 600;
         font-variant-numeric: tabular-nums;
         color: var(--secondary-text-color);
       }
-      .row label {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      input[type='range'] {
+
+      .slider-item input[type='range'] {
         width: 100%;
-        accent-color: var(--primary-color);
+        margin: 0;
+        height: 20px;
+        accent-color: var(--dot, var(--primary-color));
+        cursor: pointer;
       }
-      .chips {
+
+      .grid-balance {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 9px 12px;
+        border-radius: 12px;
+        background: var(--secondary-background-color);
+        font-size: 12.5px;
+      }
+
+      .grid-balance strong {
+        font-variant-numeric: tabular-nums;
+        font-weight: 600;
+      }
+
+      /* --- Customize controls ---------------------------------------------------------------- */
+
+      .field-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+      }
+
+      .select-field {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        font-size: 11.5px;
+        color: var(--secondary-text-color);
+        font-weight: 500;
+      }
+
+      .select-field select {
+        font: inherit;
+        font-size: 12.5px;
+        font-weight: 500;
+        color: var(--primary-text-color);
+        background: var(--card-background-color);
+        border: 1px solid var(--divider-color);
+        border-radius: 10px;
+        padding: 7px 10px;
+        width: 100%;
+        cursor: pointer;
+      }
+
+      .select-field select:hover {
+        border-color: color-mix(in srgb, var(--primary-color) 50%, var(--divider-color));
+      }
+
+      .toggle-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+      }
+
+      .toggle-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 8px 10px;
+        border-radius: 11px;
+        border: 1px solid var(--divider-color);
+        background: var(--card-background-color);
+        font-size: 12.5px;
+        font-weight: 500;
+        cursor: pointer;
+        user-select: none;
+        transition:
+          border-color 0.18s ease,
+          background-color 0.18s ease;
+      }
+
+      .toggle-row:hover {
+        border-color: color-mix(in srgb, var(--primary-color) 45%, var(--divider-color));
+      }
+
+      .toggle-row input {
+        margin: 0;
+        accent-color: var(--primary-color);
+        cursor: pointer;
+      }
+
+      .toggle-row.is-wide {
+        grid-column: 1 / -1;
+      }
+
+      /* --- Disclosures / Accordions (Modern Web Guidance) ------------------------------------ */
+
+      details.box {
+        border: 1px solid var(--divider-color);
+        border-radius: 14px;
+        background: color-mix(in srgb, var(--card-background-color) 65%, transparent);
+        overflow: hidden;
+      }
+
+      details.box > summary {
+        list-style: none;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 11px 13px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        user-select: none;
+      }
+
+      details.box > summary::-webkit-details-marker {
+        display: none;
+      }
+
+      details.box > summary::before {
+        content: '';
+        width: 7px;
+        height: 7px;
+        border-right: 1.8px solid currentColor;
+        border-bottom: 1.8px solid currentColor;
+        transform: rotate(-45deg);
+        opacity: 0.65;
+        flex: none;
+        margin-right: 2px;
+      }
+
+      details.box[open] > summary::before {
+        transform: rotate(45deg);
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        details.box > summary::before {
+          transition: transform 0.2s var(--ease);
+        }
+
+        details.box::details-content {
+          interpolate-size: allow-keywords;
+          overflow: clip;
+          contain: layout;
+          transition:
+            block-size 0.25s var(--ease),
+            content-visibility 0.25s allow-discrete;
+        }
+
+        details.box:not([open])::details-content {
+          block-size: 0;
+        }
+      }
+
+      .box-body {
+        padding: 0 13px 13px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      /* --- Misc ------------------------------------------------------------------------------ */
+
+      .note {
+        font-size: 12px;
+        line-height: 1.45;
+        color: var(--secondary-text-color);
+        margin: 0;
+      }
+
+      .chips-inline {
         display: flex;
         flex-wrap: wrap;
         gap: 6px;
       }
-      button,
-      .chip {
-        font: inherit;
-        font-size: 13px;
+
+      .mini-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 5px 10px;
         border-radius: 999px;
         border: 1px solid var(--divider-color);
         background: var(--card-background-color);
-        color: var(--primary-text-color);
-        padding: 6px 12px;
+        font-size: 12px;
         cursor: pointer;
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
         user-select: none;
       }
-      button:hover,
-      .chip:hover {
-        border-color: var(--primary-color);
-      }
-      .chip select {
-        font: inherit;
-        border: none;
-        background: transparent;
-        color: inherit;
-      }
-      .chip input {
+
+      .mini-chip input {
         margin: 0;
         accent-color: var(--primary-color);
       }
-      button.active {
-        background: var(--primary-color);
-        border-color: var(--primary-color);
-        color: #fff;
-      }
-      textarea {
-        width: 100%;
-        min-height: 260px;
-        font:
-          12px/1.5 ui-monospace,
-          SFMono-Regular,
-          Menlo,
-          monospace;
-        border-radius: 10px;
-        border: 1px solid var(--divider-color);
-        background: var(--secondary-background-color);
-        color: var(--primary-text-color);
-        padding: 10px;
-        resize: vertical;
-      }
-      .error {
-        color: #e5484d;
-        font-size: 12px;
-        white-space: pre-wrap;
-      }
-      .log {
-        font:
-          12px ui-monospace,
-          Menlo,
-          monospace;
-        color: var(--secondary-text-color);
-        max-height: 90px;
-        overflow: auto;
-      }
-      .unavailable {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-      }
-      .editor summary {
-        cursor: pointer;
-        font-size: 13px;
-      }
-      .editor[open] summary {
-        margin-bottom: 12px;
+
+      @media (prefers-reduced-motion: reduce) {
+        .frame,
+        .preset-btn,
+        .pill-btn,
+        body {
+          transition: none;
+        }
       }
     </style>
   </head>
   <body>
-    <div class="page">
-      <section class="preview">
-        <div class="preview-head">Live Energy Card <small id="size"></small></div>
+    <header class="topbar">
+      <div class="brand">
+        <img src="../docs/logo.svg" alt="Live Energy Card" width="36" height="36" />
+        <div class="brand-text">
+          <h1 class="brand-title">Live Energy Card <span class="version-pill" id="version"></span></h1>
+          <span class="brand-sub">Modern animated energy flow card for Home Assistant</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button type="button" class="pill-btn" id="btn-live" aria-pressed="false">
+          <span class="live-dot" aria-hidden="true"></span>
+          Live simulation
+        </button>
+
+        <div class="segmented" role="group" aria-label="Card language">
+          <button type="button" class="seg-btn" data-lang="en" aria-pressed="true">EN</button>
+          <button type="button" class="seg-btn" data-lang="fr" aria-pressed="false">FR</button>
+        </div>
+
+        <button type="button" class="pill-btn" id="btn-theme" aria-label="Toggle color scheme">
+          <svg class="icon-svg" id="theme-icon" viewBox="0 0 24 24" aria-hidden="true"></svg>
+          <span id="theme-label">Dark</span>
+        </button>
+
+        <a
+          class="pill-link hacs"
+          href="https://my.home-assistant.io/redirect/hacs_repository/?owner=Pyozer&amp;repository=ha-live-energy-card&amp;category=plugin"
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Open this repository in HACS on your Home Assistant instance"
+        >
+          <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3 2 12h3v8h6v-6h2v6h6v-8h3L12 3Z" />
+          </svg>
+          Add to HACS
+        </a>
+
+        <a
+          class="pill-link"
+          href="https://github.com/Pyozer/ha-live-energy-card"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M12 2A10 10 0 0 0 2 12c0 4.42 2.87 8.17 6.84 9.5.5.08.66-.23.66-.5v-1.69c-2.77.6-3.36-1.34-3.36-1.34-.46-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.87 1.52 2.34 1.07 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.92 0-1.11.38-2 1.03-2.71-.1-.25-.45-1.29.1-2.64 0 0 .84-.27 2.75 1.02.79-.22 1.65-.33 2.5-.33s1.71.11 2.5.33c1.91-1.29 2.75-1.02 2.75-1.02.55 1.35.2 2.39.1 2.64.65.71 1.03 1.6 1.03 2.71 0 3.82-2.34 4.66-4.57 4.91.36.31.69.92.69 1.85V21c0 .27.16.59.67.5C19.14 20.16 22 16.42 22 12A10 10 0 0 0 12 2Z"
+            />
+          </svg>
+          GitHub
+        </a>
+      </div>
+    </header>
+
+    <section class="scenarios-wrap" aria-label="Scenarios">
+      <div class="scenarios" id="presets"></div>
+    </section>
+
+    <main class="workspace">
+      <section class="stage-col" aria-label="Card preview">
         <div class="frame" id="frame"></div>
+        <div class="viewport-bar">
+          <div class="viewport-presets" role="group" aria-label="Preview width presets">
+            <button type="button" class="vp-btn" data-width="390">Mobile</button>
+            <button type="button" class="vp-btn" data-width="640">Tablet</button>
+            <button type="button" class="vp-btn is-active" data-width="880">Desktop</button>
+          </div>
+          <input
+            id="width"
+            class="viewport-slider"
+            type="range"
+            min="320"
+            max="1100"
+            step="10"
+            aria-label="Card preview width"
+          />
+          <span class="viewport-size" id="size">880 px</span>
+        </div>
       </section>
 
-      <aside class="panel">
-        <div>
-          <h2>Scenarios</h2>
-          <div class="chips" id="presets"></div>
+      <aside class="sidebar" aria-label="Interactive controls">
+        <div class="tabs" role="tablist" aria-label="Control panels">
+          <button
+            type="button"
+            class="tab-btn"
+            role="tab"
+            id="tab-play"
+            aria-controls="panel-play"
+            aria-selected="true"
+          >
+            Play
+          </button>
+          <button
+            type="button"
+            class="tab-btn"
+            role="tab"
+            id="tab-customize"
+            aria-controls="panel-customize"
+            aria-selected="false"
+          >
+            Customize
+          </button>
         </div>
-        <div>
-          <h2>Display</h2>
-          <div class="row">
-            <label for="width">Width</label
-            ><input id="width" type="range" min="300" max="1200" step="10" /><output id="width-out"></output>
+
+        <div class="tab-panel" role="tabpanel" id="panel-play" aria-labelledby="tab-play">
+          <div class="group">
+            <div class="group-head">
+              <h2 class="group-title">Energy sources</h2>
+              <span class="group-hint">Drag sliders live</span>
+            </div>
+            <div class="slider-list" id="sources"></div>
+            <div class="grid-balance">
+              <span>Grid balance (auto)</span>
+              <strong id="out-grid">0 W</strong>
+            </div>
           </div>
-          <div class="chips" id="display"></div>
-        </div>
-        <div>
-          <h2>Sources</h2>
-          <div id="sources"></div>
-        </div>
-        <div>
-          <h2>Devices</h2>
-          <div id="devices"></div>
-        </div>
-        <div>
-          <h2>Unavailable sensors</h2>
-          <div class="unavailable" id="unavailable"></div>
-        </div>
-        <div>
-          <h2>Visual editor</h2>
-          <details class="editor" id="editor-panel">
-            <summary>Open the editor (simulated form fields)</summary>
-            <div id="editor"></div>
+
+          <div class="group">
+            <div class="group-head">
+              <h2 class="group-title">Key devices</h2>
+              <span class="group-hint" id="home-total">0 W</span>
+            </div>
+            <div class="slider-list" id="devices"></div>
+          </div>
+
+          <details class="box">
+            <summary>Simulate unavailable sensors</summary>
+            <div class="box-body">
+              <p class="note">See how the card flags offline entities without breaking the diagram.</p>
+              <div class="chips-inline" id="unavailable"></div>
+            </div>
           </details>
         </div>
-        <div>
-          <h2>YAML configuration</h2>
-          <textarea id="yaml" spellcheck="false"></textarea>
-          <div class="chips" style="margin-top: 8px">
-            <button id="apply">Apply</button>
-            <button id="reset">Reset</button>
-            <button id="import">Import from Energy dashboard</button>
+
+        <div class="tab-panel" role="tabpanel" id="panel-customize" aria-labelledby="tab-customize" hidden>
+          <div class="group">
+            <h2 class="group-title">Layout &amp; style</h2>
+            <div class="field-grid" id="style-selects"></div>
+            <div class="toggle-grid" id="style-toggles"></div>
           </div>
-          <div class="error" id="error"></div>
-        </div>
-        <div>
-          <h2>Triggered actions</h2>
-          <div class="log" id="log">—</div>
+
+          <div class="group">
+            <h2 class="group-title">Solar &amp; battery</h2>
+            <div class="field-grid" id="unit-selects"></div>
+          </div>
+
+          <div class="group">
+            <h2 class="group-title">Indicators &amp; gauges</h2>
+            <div class="toggle-grid" id="indicator-toggles"></div>
+          </div>
         </div>
       </aside>
-    </div>
+    </main>
+
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

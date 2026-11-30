@@ -21,8 +21,8 @@ colors reserved for icons and flows. Each flow's animation follows its power.
            Battery          └── …
 ```
 
-**[Try the live demo](https://pyozer.github.io/ha-live-energy-card/)**: the card with simulated data,
-sliders for every source and device, scenarios, and a YAML editor. No Home Assistant needed.
+**[Try the live demo](https://pyozer.github.io/ha-live-energy-card/)**: interactive showcase with
+scenarios, live sliders, layout and style options, and dark/light themes. No Home Assistant needed.
 
 <p align="center">
   <img src="docs/card-dark.png" alt="The card in dark mode, with a consumption peak" width="49%" />

@@ -1,18 +1,13 @@
 import './stubs';
-import './form-stubs';
-import type { EnergyPrefs } from '../src/energy';
-import { DEFAULT_TOGGLES } from '../src/intensity';
 import { LiveEnergyCard } from '../src/live-energy-card';
-import { parse, stringify } from 'yaml';
 import type { HassEntity, HomeAssistant, LiveEnergyCardConfig } from '../src/types';
+
+declare const __VERSION__: string;
 
 interface CardElement extends HTMLElement {
   hass?: HomeAssistant;
   setConfig(config: LiveEnergyCardConfig): void;
 }
-
-/** The visual editor: same contract as the card, and it reports a change with `config-changed`. */
-type EditorElement = CardElement;
 
 const ENT = {
   solar: 'sensor.shelly_solaire_puissance',
@@ -25,66 +20,76 @@ const ENT = {
   co2: 'sensor.co2_intensity',
 };
 
-// Units of the solar and battery nodes, for the "unit by unit" display.
-const SOLAR_UNITS = ['Roof south', 'Garage', 'Roof east', 'Carport', 'Shed', 'Roof west', 'Pergola', 'Barn'];
-const BATTERY_UNITS = ['Pack A', 'Pack B', 'Pack C', 'Pack D', 'Pack E', 'Pack F'];
+const SOLAR_UNITS = ['Roof south', 'Garage', 'Roof east'];
+const BATTERY_UNITS = ['Pack A', 'Pack B', 'Pack C'];
+const SOLAR_MAX_POWER = 6000;
 const solarUnitId = (i: number) => `sensor.solar_unit_${i}`;
 const solarUnitEnergy = (i: number) => `${solarUnitId(i)}_energy`;
 const batteryUnitId = (i: number) => `sensor.battery_unit_${i}`;
 const batteryUnitSoc = (i: number) => `sensor.battery_unit_${i}_level`;
 
-// Devices from the "Foyer" dashboard, with typical consumption when running.
 const DEVICES = [
-  { entity: 'sensor.prise_chaudiere_power', name: 'Boiler', icon: 'mdi:radiator', typical: 90 },
   {
     entity: 'sensor.shelly_pro_3em_energy_meter_3_puissance',
     name: 'Water heater',
     icon: 'mdi:water-boiler',
     typical: 2000,
-  },
-  { entity: 'sensor.prise_frigo_power', name: 'Fridge', icon: 'mdi:fridge-outline', typical: 85 },
-  { entity: 'sensor.prise_salon_power', name: 'Living room TV', icon: 'mdi:television', typical: 140 },
-  { entity: 'sensor.prise_bureau_power', name: 'Office', icon: 'mdi:desk', typical: 120 },
-  {
-    entity: 'sensor.prise_mini_pc_consommation_actuelle',
-    name: 'Mini PC',
-    icon: 'mdi:desktop-tower',
-    typical: 18,
+    featured: true,
   },
   {
     entity: 'sensor.prise_lave_linge_power',
     name: 'Washing machine',
     icon: 'mdi:washing-machine',
     typical: 1800,
+    featured: true,
   },
-  { entity: 'sensor.prise_chambre_rue_power', name: 'Bedroom', icon: 'mdi:bed-outline', typical: 40 },
-  { entity: 'sensor.prise_autre_power', name: 'Floor lamp', icon: 'mdi:floor-lamp-outline', typical: 12 },
-  { entity: 'sensor.0xa4c1380132bd1522_power', name: 'Nomad', icon: 'mdi:power-socket-eu', typical: 22 },
-  { entity: 'sensor.vmc_power', name: 'Ventilation', icon: 'mdi:fan', typical: 45 },
-  { entity: 'sensor.mini_pc_media_power', name: 'Media server', icon: 'mdi:server', typical: 7 },
-  { entity: 'sensor.box_internet_puissance', name: 'Internet box', icon: 'mdi:router-wireless', typical: 16 },
+  {
+    entity: 'sensor.prise_frigo_power',
+    name: 'Fridge',
+    icon: 'mdi:fridge-outline',
+    typical: 85,
+    featured: true,
+  },
+  {
+    entity: 'sensor.prise_salon_power',
+    name: 'Living room TV',
+    icon: 'mdi:television',
+    typical: 140,
+    featured: true,
+  },
+  {
+    entity: 'sensor.prise_bureau_power',
+    name: 'Office',
+    icon: 'mdi:desk',
+    typical: 120,
+    featured: true,
+  },
+  { entity: 'sensor.vmc_power', name: 'Ventilation', icon: 'mdi:fan', typical: 45, featured: false },
+  {
+    entity: 'sensor.prise_mini_pc_consommation_actuelle',
+    name: 'Mini PC',
+    icon: 'mdi:desktop-tower',
+    typical: 18,
+    featured: false,
+  },
+  {
+    entity: 'sensor.mini_pc_media_power',
+    name: 'Media server',
+    icon: 'mdi:server',
+    typical: 28,
+    featured: false,
+  },
+  {
+    entity: 'sensor.box_internet_puissance',
+    name: 'Internet box',
+    icon: 'mdi:router-wireless',
+    typical: 16,
+    featured: false,
+  },
 ];
 
-// Simulated Energy dashboard (`energy/get_prefs`): power sensors for solar, grid and some devices.
-const ENERGY_PREFS: EnergyPrefs = {
-  energy_sources: [
-    { type: 'solar', stat_energy_from: ENT.solarDay, stat_rate: ENT.solar },
-    {
-      type: 'grid',
-      stat_energy_from: 'sensor.grid_energy',
-      stat_energy_to: 'sensor.grid_export_energy',
-      power_config: { stat_rate: ENT.grid },
-    },
-    { type: 'battery', stat_energy_from: 'sensor.battery_out', stat_rate: ENT.battery, stat_soc: ENT.soc },
-  ],
-  device_consumption: DEVICES.slice(0, 8).map((d) => ({
-    stat_consumption: `${d.entity}_energy`,
-    stat_rate: d.entity,
-    name: d.name,
-  })),
-};
+const IT_GROUP = [6, 7, 8];
 
-/** Simulated statistics (`recorder/statistic_during_period`): today's energy in kWh. */
 const TODAY_KWH: Record<string, number> = {
   'sensor.grid_energy': 6.42,
   'sensor.grid_export_energy': 4.1,
@@ -92,28 +97,19 @@ const TODAY_KWH: Record<string, number> = {
   'sensor.solar_savings_today': 2.38,
   [ENT.solarDay]: 14.2,
   ...Object.fromEntries(SOLAR_UNITS.map((_, i) => [solarUnitEnergy(i), 14.2 / SOLAR_UNITS.length])),
-  ...Object.fromEntries(DEVICES.map((d) => [`${d.entity}_energy`, (d.typical * 9) / 1000])),
+  ...Object.fromEntries(DEVICES.map((d) => [`${d.entity}_energy`, (d.typical * 8) / 1000])),
 };
 
-/** Mini PC, media server and internet box, shown as a group. */
-const IT_GROUP = [5, 11, 12];
-
-const DEFAULT_CONFIG: LiveEnergyCardConfig = {
-  type: 'custom:live-energy-card',
-  max_power: 4000,
-  solar: { secondary_entity: ENT.solarDay, units: [{ entity: ENT.solar }] },
-  grid: { entity: ENT.grid, energy_entity: 'sensor.grid_energy' },
-  battery: {
-    units: [{ entity: ENT.battery, soc_entity: ENT.soc, capacity: 10.24, min_soc: 10, max_soc: 90 }],
-  },
-  devices: [
+function baseDevices(withGauges = false): NonNullable<LiveEnergyCardConfig['devices']> {
+  const rating = (typical: number) => Math.round((typical * 1.2) / 10) * 10;
+  return [
     ...DEVICES.filter((_, i) => !IT_GROUP.includes(i)).map((d) => ({
       entity: d.entity,
       name: d.name,
       icon: d.icon,
       energy_entity: `${d.entity}_energy`,
+      ...(withGauges ? { max_power: rating(d.typical) } : {}),
     })),
-    // Device group: tap it to show its members.
     {
       name: 'Network & IT',
       icon: 'mdi:lan',
@@ -123,45 +119,85 @@ const DEFAULT_CONFIG: LiveEnergyCardConfig = {
         icon: d.icon,
       })),
     },
-  ],
-};
+  ];
+}
 
-const state = {
-  solar: 2400,
-  battery: -600,
-  soc: 64,
-  baseLoad: 140,
-  devices: Object.fromEntries(DEVICES.map((d) => [d.entity, 0])) as Record<string, number>,
-  autoGrid: true,
-  grid: 0,
-  unavailable: new Set<string>(),
-  dark: matchMedia('(prefers-color-scheme: dark)').matches,
-  lang: 'en',
-  width: 860,
-  live: false,
-};
+function baseConfig(): LiveEnergyCardConfig {
+  return {
+    type: 'custom:live-energy-card',
+    max_power: 4500,
+    show_ratios: true,
+    solar: {
+      secondary_entity: ENT.solarDay,
+      units: [{ entity: ENT.solar, max_power: SOLAR_MAX_POWER }],
+    },
+    grid: { entity: ENT.grid, energy_entity: 'sensor.grid_energy' },
+    battery: {
+      units: [{ entity: ENT.battery, soc_entity: ENT.soc, capacity: 10.24, min_soc: 10, max_soc: 90 }],
+    },
+    cost: { price_entity: ENT.price, export_price: 0.13 },
+    devices: baseDevices(false),
+  };
+}
 
-let config: LiveEnergyCardConfig = structuredClone(DEFAULT_CONFIG);
-const card = document.createElement('live-energy-card') as CardElement;
-const frame = document.getElementById('frame')!;
-frame.appendChild(card);
+// --- Theme (Modern Web Guidance two-state color-scheme toggle) ----------------------------------
+
+const THEME_KEY = 'lec-demo-theme';
+const mediaDark = matchMedia('(prefers-color-scheme: dark)');
+const colorSchemeMeta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
+
+const MOON_PATH =
+  'M17.75 4.09 15.22 6.03 16.13 9.09 13.5 7.28 10.87 9.09 11.78 6.03 9.25 4.09 12.44 4 13.5 1 14.56 4 17.75 4.09M21.25 11 19.61 12.25 20.2 14.23 18.5 13.06 16.8 14.23 17.39 12.25 15.75 11 17.81 10.95 18.5 9 19.19 10.95 21.25 11M18.97 15.95C19.8 15.87 20.69 17.05 20.16 17.8 19.84 18.25 19.5 18.67 19.08 19.07 15.17 23 8.84 23 4.94 19.07 1.03 15.17 1.03 8.83 4.94 4.93 5.34 4.53 5.76 4.17 6.21 3.85 6.96 3.32 8.14 4.21 8.06 5.04 7.79 7.9 8.75 10.87 10.95 13.06 13.14 15.26 16.1 16.22 18.97 15.95Z';
+const SUN_PATH =
+  'M12 7A5 5 0 0 1 17 12 5 5 0 0 1 12 17 5 5 0 0 1 7 12 5 5 0 0 1 12 7M12 9A3 3 0 0 0 9 12 3 3 0 0 0 12 15 3 3 0 0 0 15 12 3 3 0 0 0 12 9M12 2L14.39 5.42C13.65 5.15 12.84 5 12 5S10.35 5.15 9.61 5.42L12 2M3.34 7L7.5 6.65C6.9 7.16 6.36 7.78 5.94 8.5C5.5 9.24 5.25 10 5.11 10.79L3.34 7M3.36 17L5.12 13.23C5.26 14 5.53 14.78 5.95 15.5C6.37 16.24 6.91 16.86 7.5 17.37L3.36 17M20.65 7L18.88 10.77C18.74 10 18.47 9.23 18.05 8.5C17.63 7.78 17.1 7.15 16.5 6.64L20.65 7M20.64 17L16.5 17.36C17.09 16.85 17.62 16.22 18.04 15.5C18.46 14.77 18.73 14 18.87 13.21L20.64 17M12 22L9.59 18.56C10.33 18.83 11.14 19 12 19S13.67 18.83 14.41 18.56L12 22Z';
+
+function storedTheme(): 'light' | 'dark' | null {
+  try {
+    const v = localStorage.getItem(THEME_KEY);
+    return v === 'light' || v === 'dark' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function isDarkRendered(): boolean {
+  const stored = storedTheme();
+  return stored ? stored === 'dark' : mediaDark.matches;
+}
+
+// --- State ---------------------------------------------------------------------------------------
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-// The visual editor, as Home Assistant shows it next to the card preview. It is only fed while its
-// panel is open.
-const editor = document.createElement('live-energy-card-editor') as EditorElement;
-const editorPanel = $<HTMLDetailsElement>('editor-panel');
-$('editor').appendChild(editor);
+const state = {
+  solar: 4200,
+  battery: -1100,
+  soc: 68,
+  baseLoad: 120,
+  devices: Object.fromEntries(DEVICES.map((d) => [d.entity, 0])) as Record<string, number>,
+  unavailable: new Set<string>(),
+  dark: isDarkRendered(),
+  lang: 'en',
+  width: 880,
+  live: false,
+  activePreset: 'Sunny surplus',
+};
 
-// --- Simulation ---------------------------------------------------------------------------------
+let config: LiveEnergyCardConfig = baseConfig();
+const card = document.createElement('live-energy-card') as CardElement;
+const frame = $('frame');
+frame.appendChild(card);
+
+const versionEl = $('version');
+versionEl.textContent = typeof __VERSION__ !== 'undefined' ? `v${__VERSION__}` : 'dev';
+
+// --- Simulation ----------------------------------------------------------------------------------
 
 function homeLoad(): number {
   return state.baseLoad + Object.values(state.devices).reduce((a, b) => a + b, 0);
 }
 
 function computedGrid(): number {
-  // Balance: home = solar + grid + battery (positive = discharge).
   return Math.round(homeLoad() - state.solar - state.battery);
 }
 
@@ -186,10 +222,10 @@ function entity(
 let previous: Record<string, HassEntity> = {};
 
 function buildHass(): HomeAssistant {
-  const grid = state.autoGrid ? computedGrid() : state.grid;
+  const grid = computedGrid();
   const fresh: Record<string, HassEntity> = {
     [ENT.solar]: entity(ENT.solar, state.solar, 'W', 'Solar power'),
-    [ENT.solarDay]: entity(ENT.solarDay, (8.4).toFixed(2), 'kWh', 'Solar energy today'),
+    [ENT.solarDay]: entity(ENT.solarDay, (14.2).toFixed(1), 'kWh', 'Solar energy today'),
     [ENT.grid]: entity(ENT.grid, grid, 'W', 'Grid power'),
     [ENT.battery]: entity(ENT.battery, state.battery, 'W', 'Battery power'),
     [ENT.soc]: entity(ENT.soc, state.soc, '%', 'Battery level'),
@@ -209,7 +245,6 @@ function buildHass(): HomeAssistant {
     ),
     'number.battery_min_soc': entity('number.battery_min_soc', 10, '%', 'Battery minimum reserve'),
     'number.battery_max_soc': entity('number.battery_max_soc', 90, '%', 'Battery maximum charge'),
-    // What a hybrid battery draws from the grid: the solar charges it first, the grid does the rest.
     [ENT.batteryGridCharge]: entity(
       ENT.batteryGridCharge,
       Math.max(0, -state.battery - state.solar),
@@ -218,7 +253,6 @@ function buildHass(): HomeAssistant {
     ),
     [ENT.price]: entity(ENT.price, 0.2516, 'EUR/kWh', 'Electricity price'),
     [ENT.co2]: entity(ENT.co2, 56, 'gCO2eq/kWh', 'Grid CO2 intensity'),
-    // Ready-made cost entities: a rate, and a cumulative cost counter (change of the day: 1.31).
     'sensor.grid_cost_rate': entity(
       'sensor.grid_cost_rate',
       (Math.max(0, grid) * 0.2516) / 1000,
@@ -226,7 +260,6 @@ function buildHass(): HomeAssistant {
       'Grid cost rate',
     ),
     'sensor.grid_cost_today': entity('sensor.grid_cost_today', 412.5, 'EUR', 'Grid cost (total)'),
-    // Ready-made solar savings: a rate, and a cumulative counter (change of the day: 2.38).
     'sensor.solar_savings_rate': entity(
       'sensor.solar_savings_rate',
       (Math.max(0, state.solar) * 0.2516) / 1000,
@@ -235,16 +268,15 @@ function buildHass(): HomeAssistant {
     ),
     'sensor.solar_savings_today': entity('sensor.solar_savings_today', 143.7, 'EUR', 'Solar savings (total)'),
   };
-  for (const d of DEVICES)
+
+  for (const d of DEVICES) {
     fresh[d.entity] = entity(d.entity, state.devices[d.entity], 'W', `${d.name} Power`);
-  // Cumulative energy counters (kWh) behind `energy_entity` / `export_energy_entity`: a total that
-  // already holds some history, plus today's change (see `TODAY_KWH`).
+  }
   for (const [id, change] of Object.entries(TODAY_KWH)) {
     if (!(id in fresh)) fresh[id] = entity(id, (1200 + change).toFixed(2), 'kWh', id, 'energy');
   }
   fresh['sensor.battery_out'] = entity('sensor.battery_out', '830.50', 'kWh', 'Battery energy out', 'energy');
 
-  // Units: the solar production is shared unevenly, the battery power and level evenly (almost).
   const solarCount = config.solar?.units?.length ?? SOLAR_UNITS.length;
   const weights = Array.from({ length: solarCount }, (_, i) => solarCount - i);
   const weightSum = weights.reduce((a, b) => a + b, 0);
@@ -252,20 +284,21 @@ function buildHass(): HomeAssistant {
     const share = i < solarCount ? weights[i] / weightSum : 0;
     fresh[solarUnitId(i)] = entity(solarUnitId(i), Math.round(state.solar * share), 'W', `${name} power`);
   });
+
   const batteryCount = config.battery?.units?.length ?? BATTERY_UNITS.length;
   BATTERY_UNITS.forEach((name, i) => {
     fresh[batteryUnitId(i)] = entity(batteryUnitId(i), Math.round(state.battery / batteryCount), 'W', name);
-    const soc = Math.min(100, Math.max(0, state.soc + (i - (batteryCount - 1) / 2) * 6));
+    const soc = Math.min(100, Math.max(0, state.soc + (i - (batteryCount - 1) / 2) * 8));
     fresh[batteryUnitSoc(i)] = entity(batteryUnitSoc(i), Math.round(soc), '%', `${name} level`);
   });
 
-  // Like Home Assistant: a new object only for entities that changed.
   const states: Record<string, HassEntity> = {};
   for (const [id, st] of Object.entries(fresh)) {
     const old = previous[id];
     states[id] = old && old.state === st.state ? old : st;
   }
   previous = states;
+
   return {
     states,
     language: state.lang,
@@ -273,7 +306,6 @@ function buildHass(): HomeAssistant {
     themes: { darkMode: state.dark },
     config: { currency: 'EUR' },
     callWS: <T>(msg: Record<string, unknown>) => {
-      if (msg.type === 'energy/get_prefs') return Promise.resolve(ENERGY_PREFS as T);
       if (msg.type === 'recorder/statistic_during_period') {
         const change = TODAY_KWH[String(msg.statistic_id)];
         return change === undefined
@@ -285,145 +317,214 @@ function buildHass(): HomeAssistant {
   };
 }
 
+function formatWatts(w: number): string {
+  const abs = Math.abs(Math.round(w));
+  if (abs >= 1000) return `${(w / 1000).toFixed(1)} kW`;
+  return `${Math.round(w)} W`;
+}
+
 function push(): void {
   card.hass = buildHass();
-  if (editorPanel.open) editor.hass = card.hass;
-  const grid = state.autoGrid ? computedGrid() : state.grid;
-  const gridOut = document.getElementById('out-grid');
-  if (gridOut) gridOut.textContent = `${grid} W`;
-  const gridInput = document.getElementById('in-grid') as HTMLInputElement | null;
-  if (gridInput && state.autoGrid) gridInput.value = String(grid);
+  const grid = computedGrid();
+  const gridOut = $('out-grid');
+  if (grid > 5) gridOut.textContent = `↓ ${formatWatts(grid)} import`;
+  else if (grid < -5) gridOut.textContent = `↑ ${formatWatts(-grid)} export`;
+  else gridOut.textContent = '0 W';
+  $('home-total').textContent = `Home ${formatWatts(homeLoad())}`;
 }
+
+const syncControls: (() => void)[] = [];
 
 function applyConfig(next: LiveEnergyCardConfig): void {
-  try {
-    card.setConfig(next);
-    config = next;
-    editor.setConfig(config);
-    $('error').textContent = '';
-    $<HTMLTextAreaElement>('yaml').value = stringify(config);
-    push();
-  } catch (err) {
-    $('error').textContent = (err as Error).message;
-  }
+  card.setConfig(next);
+  config = next;
+  for (const sync of syncControls) sync();
+  push();
 }
 
-// --- Controls ------------------------------------------------------------------------------------
+const withConfig = (mutate: (c: LiveEnergyCardConfig) => void) => {
+  const next = structuredClone(config);
+  mutate(next);
+  applyConfig(next);
+};
 
-function slider(
-  parent: HTMLElement,
-  id: string,
-  label: string,
-  min: number,
-  max: number,
-  step: number,
-  get: () => number,
-  set: (v: number) => void,
-  unit = 'W',
-): void {
-  const row = document.createElement('div');
-  row.className = 'row';
-  row.innerHTML = `<label for="in-${id}" title="${label}">${label}</label>
-    <input id="in-${id}" type="range" min="${min}" max="${max}" step="${step}" value="${get()}">
-    <output id="out-${id}">${get()} ${unit}</output>`;
-  const input = row.querySelector('input')!;
-  const out = row.querySelector('output')!;
-  input.addEventListener('input', () => {
-    set(Number(input.value));
-    out.textContent = `${input.value} ${unit}`;
+// --- Topbar: Theme, Language, Live simulation ----------------------------------------------------
+
+function applyTheme(): void {
+  state.dark = isDarkRendered();
+  const stored = storedTheme();
+  if (colorSchemeMeta) colorSchemeMeta.content = stored ?? 'light dark';
+  document.documentElement.dataset.theme = state.dark ? 'dark' : 'light';
+  const icon = $('theme-icon');
+  icon.innerHTML = `<path d="${state.dark ? SUN_PATH : MOON_PATH}"/>`;
+  $('theme-label').textContent = state.dark ? 'Light' : 'Dark';
+  $('btn-theme').setAttribute('aria-label', state.dark ? 'Switch to light theme' : 'Switch to dark theme');
+  push();
+}
+
+$('btn-theme').addEventListener('click', () => {
+  const target = state.dark ? 'light' : 'dark';
+  const osTheme = mediaDark.matches ? 'dark' : 'light';
+  try {
+    if (target === osTheme) localStorage.removeItem(THEME_KEY);
+    else localStorage.setItem(THEME_KEY, target);
+  } catch {
+    if (colorSchemeMeta) colorSchemeMeta.content = target;
+    document.documentElement.dataset.theme = target;
+    state.dark = target === 'dark';
+    push();
+    return;
+  }
+  applyTheme();
+});
+
+mediaDark.addEventListener('change', () => applyTheme());
+window.addEventListener('storage', (ev) => {
+  if (ev.key === THEME_KEY) applyTheme();
+});
+
+document.querySelectorAll<HTMLButtonElement>('[data-lang]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.lang = btn.dataset.lang ?? 'en';
+    document.querySelectorAll<HTMLButtonElement>('[data-lang]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b === btn));
+    });
     push();
   });
-  parent.appendChild(row);
+});
+
+const liveBtn = $('btn-live');
+liveBtn.addEventListener('click', () => {
+  state.live = !state.live;
+  liveBtn.classList.toggle('is-active', state.live);
+  liveBtn.setAttribute('aria-pressed', String(state.live));
+});
+
+// --- Tabs ----------------------------------------------------------------------------------------
+
+const tabBtns = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+const tabPanels = [...document.querySelectorAll<HTMLElement>('[role="tabpanel"]')];
+
+function selectTab(target: HTMLButtonElement): void {
+  for (const btn of tabBtns) btn.setAttribute('aria-selected', String(btn === target));
+  for (const panel of tabPanels) panel.hidden = panel.id !== target.getAttribute('aria-controls');
+}
+
+for (const btn of tabBtns) {
+  btn.addEventListener('click', () => selectTab(btn));
+}
+
+// --- Play tab: Sliders & Unavailable -------------------------------------------------------------
+
+const sliderUpdaters: (() => void)[] = [];
+
+function addSlider(
+  parent: HTMLElement,
+  opts: {
+    id: string;
+    label: string;
+    min: number;
+    max: number;
+    step: number;
+    color?: string;
+    get: () => number;
+    set: (v: number) => void;
+    format?: (v: number) => string;
+  },
+): void {
+  const fmt = opts.format ?? ((v: number) => `${Math.round(v)} W`);
+  const item = document.createElement('div');
+  item.className = 'slider-item';
+  if (opts.color) item.style.setProperty('--dot', opts.color);
+  item.innerHTML = `
+    <div class="slider-head">
+      <label class="slider-label" for="in-${opts.id}">
+        <span class="dot" aria-hidden="true"></span>${opts.label}
+      </label>
+      <output class="slider-value" id="out-${opts.id}">${fmt(opts.get())}</output>
+    </div>
+    <input id="in-${opts.id}" type="range" min="${opts.min}" max="${opts.max}" step="${opts.step}" value="${opts.get()}" />
+  `;
+  const input = item.querySelector('input')!;
+  const out = item.querySelector('output')!;
+  input.addEventListener('input', () => {
+    const val = Number(input.value);
+    opts.set(val);
+    out.textContent = fmt(val);
+    push();
+  });
+  sliderUpdaters.push(() => {
+    const val = opts.get();
+    input.value = String(val);
+    out.textContent = fmt(val);
+  });
+  parent.appendChild(item);
 }
 
 function refreshSliders(): void {
-  const set = (id: string, v: number, unit = 'W') => {
-    const input = document.getElementById(`in-${id}`) as HTMLInputElement | null;
-    const out = document.getElementById(`out-${id}`);
-    if (input) input.value = String(v);
-    if (out) out.textContent = `${Math.round(v)} ${unit}`;
-  };
-  set('solar', state.solar);
-  set('battery', state.battery);
-  set('soc', state.soc, '%');
-  set('base', state.baseLoad);
-  DEVICES.forEach((d, i) => set(`dev${i}`, state.devices[d.entity]));
+  for (const update of sliderUpdaters) update();
 }
 
-const sources = $('sources');
-slider(
-  sources,
-  'solar',
-  'Solar',
-  0,
-  6000,
-  10,
-  () => state.solar,
-  (v) => (state.solar = v),
-);
-slider(
-  sources,
-  'battery',
-  'Battery (+ discharge)',
-  -4000,
-  4000,
-  10,
-  () => state.battery,
-  (v) => (state.battery = v),
-);
-slider(
-  sources,
-  'soc',
-  'Battery level',
-  0,
-  100,
-  1,
-  () => state.soc,
-  (v) => (state.soc = v),
-  '%',
-);
-slider(
-  sources,
-  'base',
-  'Untracked base load',
-  0,
-  1500,
-  10,
-  () => state.baseLoad,
-  (v) => (state.baseLoad = v),
-);
-slider(
-  sources,
-  'grid',
-  'Grid (+ import)',
-  -6000,
-  6000,
-  10,
-  () => computedGrid(),
-  (v) => {
-    state.autoGrid = false;
-    state.grid = v;
-    (document.getElementById('auto-grid') as HTMLInputElement).checked = false;
-  },
-);
+const sourcesEl = $('sources');
+addSlider(sourcesEl, {
+  id: 'solar',
+  label: 'Solar production',
+  min: 0,
+  max: 6000,
+  step: 20,
+  color: 'var(--accent-solar)',
+  get: () => state.solar,
+  set: (v) => (state.solar = v),
+  format: formatWatts,
+});
+addSlider(sourcesEl, {
+  id: 'battery',
+  label: 'Battery (charge ↔ discharge)',
+  min: -3500,
+  max: 3500,
+  step: 20,
+  color: 'var(--accent-battery)',
+  get: () => state.battery,
+  set: (v) => (state.battery = v),
+  format: (v) => (v < 0 ? `Charge ${formatWatts(-v)}` : v > 0 ? `Discharge ${formatWatts(v)}` : 'Idle'),
+});
+addSlider(sourcesEl, {
+  id: 'soc',
+  label: 'Battery charge (10–90 % zone)',
+  min: 0,
+  max: 100,
+  step: 1,
+  color: 'var(--accent-battery)',
+  get: () => state.soc,
+  set: (v) => (state.soc = v),
+  format: (v) => `${Math.round(v)} %`,
+});
+addSlider(sourcesEl, {
+  id: 'base',
+  label: 'Untracked base load',
+  min: 0,
+  max: 1200,
+  step: 10,
+  get: () => state.baseLoad,
+  set: (v) => (state.baseLoad = v),
+  format: formatWatts,
+});
 
-const devices = $('devices');
-DEVICES.forEach((d, i) =>
-  slider(
-    devices,
-    `dev${i}`,
-    d.name,
-    0,
-    Math.max(500, d.typical * 1.6),
-    1,
-    () => state.devices[d.entity],
-    (v) => {
-      state.devices[d.entity] = v;
-    },
-  ),
-);
+const devicesEl = $('devices');
+DEVICES.filter((d) => d.featured).forEach((d, i) => {
+  addSlider(devicesEl, {
+    id: `dev-${i}`,
+    label: d.name,
+    min: 0,
+    max: Math.max(400, Math.round((d.typical * 1.4) / 50) * 50),
+    step: d.typical >= 1000 ? 50 : 5,
+    get: () => state.devices[d.entity],
+    set: (v) => (state.devices[d.entity] = v),
+    format: formatWatts,
+  });
+});
 
-const unavailable = $('unavailable');
+const unavailableEl = $('unavailable');
 for (const [label, id] of [
   ['Solar', ENT.solar],
   ['Grid', ENT.grid],
@@ -431,248 +532,54 @@ for (const [label, id] of [
   ['Fridge', DEVICES[2].entity],
 ]) {
   const chip = document.createElement('label');
-  chip.className = 'chip';
-  chip.innerHTML = `<input type="checkbox"> ${label}`;
-  chip.querySelector('input')!.addEventListener('change', (e) => {
-    if ((e.target as HTMLInputElement).checked) state.unavailable.add(id);
+  chip.className = 'mini-chip';
+  chip.innerHTML = `<input type="checkbox" /> ${label}`;
+  chip.querySelector('input')!.addEventListener('change', (ev) => {
+    if ((ev.target as HTMLInputElement).checked) state.unavailable.add(id);
     else state.unavailable.delete(id);
     push();
   });
-  unavailable.appendChild(chip);
+  unavailableEl.appendChild(chip);
 }
 
-// Quick display options (they edit the YAML config).
-const display = $('display');
-function toggle(label: string, checked: () => boolean, onChange: (v: boolean) => void, id?: string): void {
-  const chip = document.createElement('label');
-  chip.className = 'chip';
-  chip.innerHTML = `<input type="checkbox" ${id ? `id="${id}"` : ''}> ${label}`;
-  const input = chip.querySelector('input')!;
-  input.checked = checked();
-  input.addEventListener('change', () => onChange(input.checked));
-  display.appendChild(chip);
-}
-const withConfig = (mutate: (c: LiveEnergyCardConfig) => void) => {
-  const next = structuredClone(config);
-  mutate(next);
-  applyConfig(next);
-};
-toggle(
-  'Dark mode',
-  () => state.dark,
-  (v) => {
-    state.dark = v;
-    document.documentElement.dataset.theme = v ? 'dark' : 'light';
-    push();
-  },
-);
-toggle(
-  'HA in French',
-  () => state.lang === 'fr',
-  (v) => {
-    state.lang = v ? 'fr' : 'en';
-    push();
-  },
-);
-toggle(
-  'Computed grid',
-  () => state.autoGrid,
-  (v) => {
-    state.autoGrid = v;
-    push();
-  },
-  'auto-grid',
-);
-toggle(
-  'Live simulation',
-  () => state.live,
-  (v) => (state.live = v),
-);
-for (const [key, label] of [
-  ['speed', 'Speed'],
-  ['thickness', 'Thickness'],
-  ['density', 'Density'],
-  ['glow', 'Glow'],
-] as const) {
-  toggle(
-    label,
-    () => config.animation?.[key] ?? DEFAULT_TOGGLES[key],
-    (v) =>
-      withConfig((c) => {
-        c.animation = { ...(c.animation ?? {}), [key]: v };
-      }),
-  );
-}
-toggle(
-  'Hide when zero',
-  () => config.hide_when_zero !== false,
-  (v) => withConfig((c) => (c.hide_when_zero = v)),
-);
-toggle(
-  'Dim idle flows',
-  () => config.inactive_flows === 'dim',
-  (v) => withConfig((c) => (c.inactive_flows = v ? 'dim' : 'hide')),
-);
-toggle(
-  'Sort by power',
-  () => !!config.sort_devices,
-  (v) => withConfig((c) => (c.sort_devices = v)),
-);
-toggle(
-  'Untracked',
-  () => !!config.show_untracked,
-  (v) => withConfig((c) => (c.show_untracked = v)),
-);
-toggle(
-  'Ratios',
-  () => !!config.show_ratios,
-  (v) => withConfig((c) => (c.show_ratios = v)),
-);
-toggle(
-  'Import alert (3 kW)',
-  () => !!config.grid?.max_import,
-  (v) =>
-    withConfig((c) => {
-      c.grid = { ...c.grid };
-      if (v) c.grid.max_import = 3000;
-      else delete c.grid.max_import;
-    }),
-);
-toggle(
-  'Transparent',
-  () => !!config.transparent,
-  (v) => withConfig((c) => (v ? (c.transparent = true) : delete c.transparent)),
-);
-toggle(
-  'Solar max power',
-  () => !!config.solar?.units?.some((u) => u.max_power),
-  (v) =>
-    withConfig((c) => {
-      const units = c.solar?.units ?? [];
-      c.solar = {
-        ...c.solar,
-        units: units.map((u) => {
-          const unit = { ...u };
-          if (v) unit.max_power = Math.round(SOLAR_MAX_POWER / units.length);
-          else delete unit.max_power;
-          return unit;
-        }),
-      };
-    }),
-);
-toggle(
-  'Device gauges',
-  () => !!config.devices?.some((d) => d.max_power),
-  (v) =>
-    withConfig((c) => {
-      c.devices = (c.devices ?? []).map((dev) => {
-        const typical = DEVICES.find((d) => d.entity === dev.entity)?.typical;
-        const device = { ...dev };
-        // A rating a bit above what the device draws when it runs.
-        if (v && typical) device.max_power = Math.round((typical * 1.2) / 10) * 10;
-        else delete device.max_power;
-        return device;
-      });
-    }),
-);
-toggle(
-  'Compact',
-  () => !!config.compact,
-  (v) => withConfig((c) => (v ? (c.compact = true) : delete c.compact)),
-);
-toggle(
-  'Small bubbles',
-  () => !!config.small_bubbles,
-  (v) => withConfig((c) => (v ? (c.small_bubbles = true) : delete c.small_bubbles)),
-);
-toggle(
-  'Eco mode',
-  () => !!config.eco_mode,
-  (v) => withConfig((c) => (v ? (c.eco_mode = true) : delete c.eco_mode)),
-);
-toggle(
-  'Cost & CO₂',
-  () => !!config.cost,
-  (v) =>
-    withConfig((c) => {
-      if (v) {
-        c.cost = { price_entity: ENT.price, export_price: 0.13 };
-        c.carbon = { intensity_entity: ENT.co2 };
-      } else {
-        delete c.cost;
-        delete c.carbon;
-      }
-    }),
-);
-toggle(
-  'Daily cost',
-  () => config.cost?.period === 'day',
-  (v) =>
-    withConfig((c) => {
-      c.cost = { ...(c.cost ?? { price_entity: ENT.price, export_price: 0.13 }) };
-      if (v) {
-        c.cost.period = 'day';
-        if (c.cost.cost_entity) c.cost.cost_entity = 'sensor.grid_cost_today';
-        if (c.cost.savings_entity) c.cost.savings_entity = 'sensor.solar_savings_today';
-        c.solar = withSolarUnits(c.solar, c.solar?.units?.length ?? 1, !!c.solar?.separate, true);
-        c.grid = { ...c.grid, export_energy_entity: 'sensor.grid_export_energy' };
-      } else {
-        delete c.cost.period;
-        if (c.cost.cost_entity) c.cost.cost_entity = 'sensor.grid_cost_rate';
-        if (c.cost.savings_entity) c.cost.savings_entity = 'sensor.solar_savings_rate';
-        c.solar = withSolarUnits(c.solar, c.solar?.units?.length ?? 1, !!c.solar?.separate, false);
-        if (c.grid) delete c.grid.export_energy_entity;
-      }
-    }),
-);
-toggle(
-  'Cost entity',
-  () => !!config.cost?.cost_entity,
-  (v) =>
-    withConfig((c) => {
-      c.cost = { ...(c.cost ?? { export_price: 0.13 }) };
-      delete c.cost.price;
-      delete c.cost.price_entity;
-      if (v)
-        c.cost.cost_entity = c.cost.period === 'day' ? 'sensor.grid_cost_today' : 'sensor.grid_cost_rate';
-      else {
-        delete c.cost.cost_entity;
-        c.cost.price_entity = ENT.price;
-      }
-    }),
-);
-toggle(
-  'Savings entity',
-  () => !!config.cost?.savings_entity,
-  (v) =>
-    withConfig((c) => {
-      c.cost = { ...(c.cost ?? { price_entity: ENT.price, export_price: 0.13 }) };
-      if (v)
-        c.cost.savings_entity =
-          c.cost.period === 'day' ? 'sensor.solar_savings_today' : 'sensor.solar_savings_rate';
-      else delete c.cost.savings_entity;
-    }),
-);
-toggle(
-  'Energy sent to the grid',
-  () => !!config.grid?.export_energy_entity,
-  (v) =>
-    withConfig((c) => {
-      c.grid = { ...c.grid };
-      if (v) c.grid.export_energy_entity = 'sensor.grid_export_energy';
-      else delete c.grid.export_energy_entity;
-    }),
-);
-toggle(
-  'Title',
-  () => !!config.title,
-  (v) => withConfig((c) => (v ? (c.title = 'Live energy') : delete c.title)),
-);
+// --- Customize tab: Curated selectors & toggles --------------------------------------------------
 
-/** Maximum power (W) of the simulated solar source, shared by its units. */
-const SOLAR_MAX_POWER = 6000;
+function addSelect(
+  parent: HTMLElement,
+  label: string,
+  options: [string, string][],
+  get: () => string,
+  set: (value: string) => void,
+): void {
+  const wrap = document.createElement('label');
+  wrap.className = 'select-field';
+  wrap.innerHTML = `<span>${label}</span><select>${options
+    .map(([v, text]) => `<option value="${v}">${text}</option>`)
+    .join('')}</select>`;
+  const select = wrap.querySelector('select')!;
+  select.value = get();
+  select.addEventListener('change', () => set(select.value));
+  syncControls.push(() => (select.value = get()));
+  parent.appendChild(wrap);
+}
 
-/** The solar source with `count` units (the one real sensor for a single unit), summed or one bubble each. */
+function addToggle(
+  parent: HTMLElement,
+  label: string,
+  get: () => boolean,
+  set: (checked: boolean) => void,
+  wide = false,
+): void {
+  const row = document.createElement('label');
+  row.className = `toggle-row${wide ? ' is-wide' : ''}`;
+  row.innerHTML = `<span>${label}</span><input type="checkbox" />`;
+  const input = row.querySelector('input')!;
+  input.checked = get();
+  input.addEventListener('change', () => set(input.checked));
+  syncControls.push(() => (input.checked = get()));
+  parent.appendChild(row);
+}
+
 function withSolarUnits(
   solar: LiveEnergyCardConfig['solar'],
   count: number,
@@ -682,7 +589,6 @@ function withSolarUnits(
   const node = { ...solar };
   delete node.units;
   delete node.separate;
-  // The maximum power (shared by the units) is kept when the number of units changes.
   const gauge = solar?.units?.some((u) => u.max_power);
   const units = Array.from({ length: count }, (_, i) => ({
     entity: count === 1 ? ENT.solar : solarUnitId(i),
@@ -693,7 +599,6 @@ function withSolarUnits(
   return { ...node, ...(separate ? { separate } : {}), units };
 }
 
-/** The battery source with `count` units, summed or one bubble each. */
 function withBatteryUnits(
   battery: LiveEnergyCardConfig['battery'],
   count: number,
@@ -717,219 +622,387 @@ function withBatteryUnits(
   return { ...node, ...(separate ? { separate } : {}), units };
 }
 
-/** Chooses how many units a source has, and whether they are summed in one bubble or shown one each. */
-function unitsSelect(
-  label: string,
-  counts: number[],
-  current: () => string,
-  apply: (c: LiveEnergyCardConfig, count: number, separate: boolean) => void,
-): void {
-  const chip = document.createElement('label');
-  chip.className = 'chip';
-  const options = [
-    '<option value="1">1 unit</option>',
-    ...counts.map((n) => `<option value="${n}">${n} units, one bubble</option>`),
-    ...counts.map((n) => `<option value="${n}s">${n} units, a bubble each</option>`),
-  ];
-  chip.innerHTML = `${label} <select>${options.join('')}</select>`;
-  const input = chip.querySelector('select')!;
-  input.value = current();
-  input.addEventListener('change', () =>
-    withConfig((c) => apply(c, parseInt(input.value, 10), input.value.endsWith('s'))),
-  );
-  display.appendChild(chip);
-}
-const currentUnits = (source: { units?: unknown[]; separate?: boolean } | undefined) =>
-  `${source?.units?.length ?? 1}${source?.separate ? 's' : ''}`;
-unitsSelect(
-  'Solar',
-  [2, 3, 4, 6, 8],
-  () => currentUnits(config.solar),
-  (c, count, separate) => {
-    c.solar = withSolarUnits(c.solar, count, separate, c.cost?.period === 'day');
+const styleSelects = $('style-selects');
+addSelect(
+  styleSelects,
+  'Devices layout',
+  [
+    ['auto', 'Automatic'],
+    ['column', 'Column'],
+    ['grid', 'Grid'],
+  ],
+  () => config.devices_layout ?? 'auto',
+  (v) =>
+    withConfig((c) => {
+      if (v === 'auto') delete c.devices_layout;
+      else c.devices_layout = v as 'column' | 'grid';
+    }),
+);
+addSelect(
+  styleSelects,
+  'Line style',
+  [
+    ['rounded', 'Rounded'],
+    ['square', 'Square'],
+    ['curved', 'Curved'],
+    ['straight', 'Straight'],
+  ],
+  () => config.line_style ?? 'rounded',
+  (v) =>
+    withConfig((c) => {
+      if (v === 'rounded') delete c.line_style;
+      else c.line_style = v as LiveEnergyCardConfig['line_style'];
+    }),
+);
+
+const styleToggles = $('style-toggles');
+addToggle(
+  styleToggles,
+  'Compact',
+  () => !!config.compact,
+  (v) => withConfig((c) => (v ? (c.compact = true) : delete c.compact)),
+);
+addToggle(
+  styleToggles,
+  'Small bubbles',
+  () => !!config.small_bubbles,
+  (v) => withConfig((c) => (v ? (c.small_bubbles = true) : delete c.small_bubbles)),
+);
+addToggle(
+  styleToggles,
+  'Transparent',
+  () => !!config.transparent,
+  (v) => withConfig((c) => (v ? (c.transparent = true) : delete c.transparent)),
+);
+addToggle(
+  styleToggles,
+  'Dim idle flows',
+  () => config.inactive_flows === 'dim',
+  (v) => withConfig((c) => (v ? (c.inactive_flows = 'dim') : delete c.inactive_flows)),
+);
+addToggle(
+  styleToggles,
+  'Flow glow',
+  () => !!config.animation?.glow,
+  (v) =>
+    withConfig((c) => {
+      c.animation = { ...(c.animation ?? {}), glow: v };
+      if (!v) delete c.animation.glow;
+      if (!Object.keys(c.animation).length) delete c.animation;
+    }),
+);
+addToggle(
+  styleToggles,
+  'Hide at zero',
+  () => config.hide_when_zero !== false,
+  (v) => withConfig((c) => (v ? delete c.hide_when_zero : (c.hide_when_zero = false))),
+);
+
+const unitSelects = $('unit-selects');
+addSelect(
+  unitSelects,
+  'Solar inverters',
+  [
+    ['1', '1 bubble'],
+    ['3', '3 units · 1 bubble'],
+    ['3s', '3 separate bubbles'],
+  ],
+  () => {
+    const n = config.solar?.units?.length ?? 1;
+    return n > 1 ? `3${config.solar?.separate ? 's' : ''}` : '1';
   },
+  (v) =>
+    withConfig((c) => {
+      c.solar = withSolarUnits(c.solar, parseInt(v, 10), v.endsWith('s'), c.cost?.period === 'day');
+    }),
 );
-unitsSelect(
-  'Battery',
-  [2, 3, 4, 6],
-  () => currentUnits(config.battery),
-  (c, count, separate) => {
-    c.battery = withBatteryUnits(c.battery, count, separate);
+addSelect(
+  unitSelects,
+  'Battery packs',
+  [
+    ['1', '1 bubble'],
+    ['2', '2 packs · 1 bubble'],
+    ['3s', '3 separate bubbles'],
+  ],
+  () => {
+    const n = config.battery?.units?.length ?? 1;
+    if (n === 1) return '1';
+    return config.battery?.separate ? '3s' : '2';
   },
+  (v) =>
+    withConfig((c) => {
+      c.battery = withBatteryUnits(c.battery, parseInt(v, 10), v.endsWith('s'));
+    }),
+);
+addSelect(
+  unitSelects,
+  'Battery ETA',
+  [
+    ['eta', 'ETA & state'],
+    ['state', 'State only'],
+    ['none', '% only'],
+  ],
+  () =>
+    (config.battery?.separate ? config.battery.units?.[0]?.caption_mode : config.battery?.caption_mode) ??
+    'eta',
+  (v) =>
+    withConfig((c) => {
+      if (!c.battery) return;
+      const mode = v as NonNullable<LiveEnergyCardConfig['battery']>['caption_mode'];
+      if (c.battery.separate) {
+        c.battery.units = (c.battery.units ?? []).map((u) => {
+          const next = { ...u };
+          if (mode === 'eta') delete next.caption_mode;
+          else next.caption_mode = mode;
+          return next;
+        });
+      } else if (mode === 'eta') {
+        delete c.battery.caption_mode;
+      } else {
+        c.battery.caption_mode = mode;
+      }
+    }),
+);
+addSelect(
+  unitSelects,
+  'ETA layout',
+  [
+    ['auto', 'Auto'],
+    ['inline', '1 line'],
+    ['stacked', '2 lines'],
+    ['compact', 'Compact'],
+  ],
+  () =>
+    (config.battery?.separate ? config.battery.units?.[0]?.caption_layout : config.battery?.caption_layout) ??
+    'auto',
+  (v) =>
+    withConfig((c) => {
+      if (!c.battery) return;
+      if (c.battery.separate) {
+        c.battery.units = (c.battery.units ?? []).map((u) => {
+          const next = { ...u };
+          if (v === 'auto') delete next.caption_layout;
+          else next.caption_layout = v as NonNullable<LiveEnergyCardConfig['battery']>['caption_layout'];
+          return next;
+        });
+      } else if (v === 'auto') {
+        delete c.battery.caption_layout;
+      } else {
+        c.battery.caption_layout = v as NonNullable<LiveEnergyCardConfig['battery']>['caption_layout'];
+      }
+    }),
 );
 
-const captionModeSelect = document.createElement('label');
-captionModeSelect.className = 'chip';
-captionModeSelect.innerHTML = `Battery ETA <select>
-  <option value="eta">ETA & state</option><option value="state">state only</option><option value="none">% only</option>
-</select>`;
-const captionModeInput = captionModeSelect.querySelector('select')!;
-captionModeInput.value = config.battery?.caption_mode ?? 'eta';
-captionModeInput.addEventListener('change', () =>
-  withConfig((c) => {
-    if (!c.battery) return;
-    const mode = captionModeInput.value as NonNullable<LiveEnergyCardConfig['battery']>['caption_mode'];
-    if (c.battery.separate) {
-      c.battery.units = (c.battery.units ?? []).map((u) => {
-        const next = { ...u };
-        if (mode === 'eta') delete next.caption_mode;
-        else next.caption_mode = mode;
-        return next;
+const indicatorToggles = $('indicator-toggles');
+addToggle(
+  indicatorToggles,
+  'Ratios',
+  () => !!config.show_ratios,
+  (v) => withConfig((c) => (v ? (c.show_ratios = true) : delete c.show_ratios)),
+);
+addToggle(
+  indicatorToggles,
+  'Cost & CO₂',
+  () => !!config.cost,
+  (v) =>
+    withConfig((c) => {
+      if (v) {
+        c.cost = { price_entity: ENT.price, export_price: 0.13 };
+        c.carbon = { intensity_entity: ENT.co2 };
+      } else {
+        delete c.cost;
+        delete c.carbon;
+      }
+    }),
+);
+addToggle(
+  indicatorToggles,
+  'Daily cost',
+  () => config.cost?.period === 'day',
+  (v) =>
+    withConfig((c) => {
+      c.cost = { ...(c.cost ?? { price_entity: ENT.price, export_price: 0.13 }) };
+      if (v) {
+        c.cost.period = 'day';
+        c.solar = withSolarUnits(c.solar, c.solar?.units?.length ?? 1, !!c.solar?.separate, true);
+        c.grid = { ...c.grid, export_energy_entity: 'sensor.grid_export_energy' };
+      } else {
+        delete c.cost.period;
+        c.solar = withSolarUnits(c.solar, c.solar?.units?.length ?? 1, !!c.solar?.separate, false);
+        if (c.grid) delete c.grid.export_energy_entity;
+      }
+    }),
+);
+addToggle(
+  indicatorToggles,
+  'Power gauges',
+  () => !!config.devices?.some((d) => d.max_power),
+  (v) =>
+    withConfig((c) => {
+      const units = c.solar?.units ?? [];
+      c.solar = {
+        ...c.solar,
+        units: units.map((u) => {
+          const unit = { ...u };
+          if (v) unit.max_power = Math.round(SOLAR_MAX_POWER / units.length);
+          else delete unit.max_power;
+          return unit;
+        }),
+      };
+      c.devices = (c.devices ?? []).map((dev) => {
+        const typical = DEVICES.find((d) => d.entity === dev.entity)?.typical;
+        const device = { ...dev };
+        if (v && typical) device.max_power = Math.round((typical * 1.2) / 10) * 10;
+        else delete device.max_power;
+        return device;
       });
-    } else if (mode === 'eta') {
-      delete c.battery.caption_mode;
-    } else {
-      c.battery.caption_mode = mode;
-    }
-  }),
+    }),
 );
-display.appendChild(captionModeSelect);
+addToggle(
+  indicatorToggles,
+  'Untracked ("Other")',
+  () => !!config.show_untracked,
+  (v) => withConfig((c) => (v ? (c.show_untracked = true) : delete c.show_untracked)),
+);
+addToggle(
+  indicatorToggles,
+  'Sort by power',
+  () => !!config.sort_devices,
+  (v) => withConfig((c) => (v ? (c.sort_devices = true) : delete c.sort_devices)),
+);
 
-const captionLayoutSelect = document.createElement('label');
-captionLayoutSelect.className = 'chip';
-captionLayoutSelect.innerHTML = `ETA layout <select>
-  <option value="default">auto</option><option value="inline">1 line</option><option value="stacked">2 lines</option><option value="compact">compact</option>
-</select>`;
-const captionLayoutInput = captionLayoutSelect.querySelector('select')!;
-captionLayoutInput.value = 'default';
-captionLayoutInput.addEventListener('change', () =>
-  withConfig((c) => {
-    if (!c.battery) return;
-    const val = captionLayoutInput.value;
-    if (c.battery.separate) {
-      c.battery.units = (c.battery.units ?? []).map((u) => {
-        const next = { ...u };
-        if (val === 'default') delete next.caption_layout;
-        else next.caption_layout = val as NonNullable<LiveEnergyCardConfig['battery']>['caption_layout'];
-        return next;
-      });
-    } else if (val === 'default') {
-      delete c.battery.caption_layout;
-    } else {
-      c.battery.caption_layout = val as NonNullable<LiveEnergyCardConfig['battery']>['caption_layout'];
-    }
-  }),
-);
-display.appendChild(captionLayoutSelect);
-
-const layoutSelect = document.createElement('label');
-layoutSelect.className = 'chip';
-layoutSelect.innerHTML = `Devices <select>
-  <option value="auto">auto</option><option value="column">column</option><option value="grid">grid</option>
-</select>`;
-const select = layoutSelect.querySelector('select')!;
-select.value = config.devices_layout ?? 'auto';
-select.addEventListener('change', () =>
-  withConfig((c) => {
-    if (select.value === 'auto') delete c.devices_layout;
-    else c.devices_layout = select.value as 'column' | 'grid';
-  }),
-);
-display.appendChild(layoutSelect);
-
-const languageSelect = document.createElement('label');
-languageSelect.className = 'chip';
-languageSelect.innerHTML = `Card language <select>
-  <option value="auto">auto (HA)</option><option value="en">English</option><option value="fr">Français</option>
-</select>`;
-const langInput = languageSelect.querySelector('select')!;
-langInput.value = config.language ?? 'auto';
-langInput.addEventListener('change', () =>
-  withConfig((c) => {
-    if (langInput.value === 'auto') delete c.language;
-    else c.language = langInput.value;
-  }),
-);
-display.appendChild(languageSelect);
-
-const lineSelect = document.createElement('label');
-lineSelect.className = 'chip';
-lineSelect.innerHTML = `Lines <select>
-  <option value="rounded">rounded</option><option value="square">square</option>
-  <option value="curved">curved</option><option value="straight">straight</option>
-</select>`;
-const lineInput = lineSelect.querySelector('select')!;
-lineInput.value = config.line_style ?? 'rounded';
-lineInput.addEventListener('change', () =>
-  withConfig((c) => {
-    if (lineInput.value === 'rounded') delete c.line_style;
-    else c.line_style = lineInput.value as LiveEnergyCardConfig['line_style'];
-  }),
-);
-display.appendChild(lineSelect);
+// --- Viewport width bar --------------------------------------------------------------------------
 
 const widthInput = $<HTMLInputElement>('width');
-widthInput.value = String(state.width);
-const setWidth = () => {
-  state.width = Number(widthInput.value);
-  frame.style.maxWidth = `${state.width}px`;
-  $('width-out').textContent = `${state.width}px`;
-};
-widthInput.addEventListener('input', setWidth);
+const vpBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-width]')];
 
-// --- Scenarios ----------------------------------------------------------------------------------
+function setWidth(px: number): void {
+  state.width = px;
+  widthInput.value = String(px);
+  frame.style.maxWidth = `${px}px`;
+  $('size').textContent = `${px} px`;
+  for (const btn of vpBtns) {
+    btn.classList.toggle('is-active', Number(btn.dataset.width) === px);
+  }
+}
+
+widthInput.addEventListener('input', () => setWidth(Number(widthInput.value)));
+for (const btn of vpBtns) {
+  btn.addEventListener('click', () => setWidth(Number(btn.dataset.width)));
+}
+
+new ResizeObserver(() => {
+  const actual = Math.round(frame.clientWidth);
+  if (actual > 0) $('size').textContent = `${actual} px`;
+}).observe(frame);
+
+// --- Curated showcase scenarios ------------------------------------------------------------------
 
 const devicesOff = () => Object.fromEntries(DEVICES.map((d) => [d.entity, 0]));
 const standby = () => ({
   ...devicesOff(),
-  [DEVICES[2].entity]: 82,
-  [DEVICES[5].entity]: 18,
-  [DEVICES[10].entity]: 45,
-  [DEVICES[11].entity]: 7,
-  [DEVICES[12].entity]: 16,
-  [DEVICES[9].entity]: 22,
+  [DEVICES[2].entity]: 85,
+  [DEVICES[5].entity]: 45,
+  [DEVICES[6].entity]: 18,
+  [DEVICES[7].entity]: 28,
+  [DEVICES[8].entity]: 16,
 });
 
-const PRESETS: Record<string, () => void> = {
-  Night: () => Object.assign(state, { solar: 0, battery: 220, soc: 38, baseLoad: 90, devices: standby() }),
-  'Full sun, surplus': () =>
-    Object.assign(state, {
-      solar: 4300,
-      battery: -900,
-      soc: 72,
-      baseLoad: 120,
-      devices: { ...standby(), [DEVICES[4].entity]: 130 },
-    }),
-  'Solar water heater': () =>
-    Object.assign(state, {
-      solar: 3100,
-      battery: 0,
-      soc: 100,
-      baseLoad: 110,
-      devices: { ...standby(), [DEVICES[1].entity]: 2050 },
-    }),
-  'Consumption peak': () =>
-    Object.assign(state, {
-      solar: 650,
-      battery: 1500,
-      soc: 55,
-      baseLoad: 300,
-      devices: {
-        ...standby(),
-        [DEVICES[1].entity]: 2100,
-        [DEVICES[6].entity]: 1900,
-        [DEVICES[3].entity]: 145,
-        [DEVICES[4].entity]: 160,
-      },
-    }),
-  'Off-peak battery charge': () =>
-    Object.assign(state, { solar: 0, battery: -2500, soc: 20, baseLoad: 100, devices: standby() }),
-  'Battery → grid': () =>
-    Object.assign(state, { solar: 0, battery: 2800, soc: 90, baseLoad: 80, devices: standby() }),
-  // A hybrid battery that reports what it draws from the grid (like a SolarFlow): the solar covers
-  // its 40 W charge, so it is not shown as charged by the grid while the grid covers the home.
-  'Battery charged by its panels': () => {
-    withConfig((c) => {
-      c.solar = withSolarUnits(c.solar, 2, true, false);
-      c.battery!.units![0].grid_charge_entity = ENT.batteryGridCharge;
-    });
-    Object.assign(state, { solar: 120, battery: -40, soc: 16, baseLoad: 175, devices: devicesOff() });
+interface Preset {
+  name: string;
+  icon: string;
+  apply: () => LiveEnergyCardConfig;
+}
+
+const PRESETS: Preset[] = [
+  {
+    name: 'Sunny surplus',
+    icon: '☀️',
+    apply: () => {
+      Object.assign(state, {
+        solar: 4200,
+        battery: -1100,
+        soc: 68,
+        baseLoad: 120,
+        devices: { ...standby(), [DEVICES[3].entity]: 140, [DEVICES[4].entity]: 125 },
+      });
+      return baseConfig();
+    },
   },
-  // Two expanded groups side by side with standalone devices, to check membership clarity across
-  // column, grid and narrow layouts.
-  'Device groups': () => {
-    withConfig((c) => {
-      c.devices = [
+  {
+    name: 'Night battery',
+    icon: '🌙',
+    apply: () => {
+      Object.assign(state, {
+        solar: 0,
+        battery: 480,
+        soc: 42,
+        baseLoad: 110,
+        devices: { ...standby(), [DEVICES[3].entity]: 145 },
+      });
+      return { ...baseConfig(), show_ratios: false };
+    },
+  },
+  {
+    name: 'Peak load',
+    icon: '⚡',
+    apply: () => {
+      Object.assign(state, {
+        solar: 780,
+        battery: 1500,
+        soc: 54,
+        baseLoad: 260,
+        devices: {
+          ...standby(),
+          [DEVICES[0].entity]: 2100,
+          [DEVICES[1].entity]: 1850,
+          [DEVICES[3].entity]: 140,
+          [DEVICES[4].entity]: 160,
+        },
+      });
+      const cfg = baseConfig();
+      cfg.grid = { ...cfg.grid, max_import: 3000 };
+      cfg.devices = baseDevices(true);
+      cfg.sort_devices = true;
+      return cfg;
+    },
+  },
+  {
+    name: 'Separate units',
+    icon: '🔋',
+    apply: () => {
+      Object.assign(state, {
+        solar: 3600,
+        battery: -1400,
+        soc: 62,
+        baseLoad: 140,
+        devices: { ...standby(), [DEVICES[4].entity]: 150 },
+      });
+      const cfg = baseConfig();
+      cfg.solar = withSolarUnits(cfg.solar, 3, true, false);
+      cfg.battery = withBatteryUnits(cfg.battery, 3, true);
+      return cfg;
+    },
+  },
+  {
+    name: 'Device groups',
+    icon: '🗂️',
+    apply: () => {
+      Object.assign(state, {
+        solar: 2800,
+        battery: 450,
+        soc: 61,
+        baseLoad: 110,
+        devices: {
+          ...standby(),
+          [DEVICES[0].entity]: 1900,
+          [DEVICES[1].entity]: 720,
+          [DEVICES[3].entity]: 135,
+          [DEVICES[4].entity]: 120,
+        },
+      });
+      const cfg = baseConfig();
+      cfg.devices = [
         { entity: DEVICES[2].entity, name: DEVICES[2].name, icon: DEVICES[2].icon },
         {
           name: 'Network & IT',
@@ -946,7 +1019,7 @@ const PRESETS: Record<string, () => void> = {
           name: 'Appliances',
           icon: 'mdi:home-lightning-bolt-outline',
           expanded: true,
-          devices: [DEVICES[1], DEVICES[6]].map((d) => ({
+          devices: [DEVICES[0], DEVICES[1]].map((d) => ({
             entity: d.entity,
             name: d.name,
             icon: d.icon,
@@ -954,48 +1027,79 @@ const PRESETS: Record<string, () => void> = {
         },
         { entity: DEVICES[3].entity, name: DEVICES[3].name, icon: DEVICES[3].icon },
         { entity: DEVICES[4].entity, name: DEVICES[4].name, icon: DEVICES[4].icon },
-        { entity: DEVICES[10].entity, name: DEVICES[10].name, icon: DEVICES[10].icon },
       ];
-    });
-    Object.assign(state, {
-      solar: 2600,
-      battery: 400,
-      soc: 62,
-      baseLoad: 120,
-      devices: {
-        ...standby(),
-        [DEVICES[1].entity]: 1850,
-        [DEVICES[6].entity]: 720,
-        [DEVICES[3].entity]: 140,
-        [DEVICES[4].entity]: 125,
-      },
-    });
+      return cfg;
+    },
   },
-  'All zero': () =>
-    Object.assign(state, { solar: 0, battery: 0, soc: 50, baseLoad: 0, devices: devicesOff() }),
-};
+  {
+    name: 'Daily cost & CO₂',
+    icon: '💶',
+    apply: () => {
+      Object.assign(state, {
+        solar: 3400,
+        battery: -600,
+        soc: 76,
+        baseLoad: 150,
+        devices: { ...standby(), [DEVICES[0].entity]: 1800, [DEVICES[4].entity]: 130 },
+      });
+      const cfg = baseConfig();
+      cfg.cost = { period: 'day', price_entity: ENT.price, export_price: 0.13 };
+      cfg.carbon = { intensity_entity: ENT.co2 };
+      cfg.solar = withSolarUnits(cfg.solar, 1, false, true);
+      cfg.grid = { ...cfg.grid, export_energy_entity: 'sensor.grid_export_energy' };
+      return cfg;
+    },
+  },
+  {
+    name: 'Off-peak charge',
+    icon: '🔌',
+    apply: () => {
+      Object.assign(state, {
+        solar: 0,
+        battery: -2600,
+        soc: 12,
+        baseLoad: 95,
+        devices: standby(),
+      });
+      const cfg = baseConfig();
+      cfg.show_ratios = false;
+      cfg.carbon = { intensity_entity: ENT.co2 };
+      return cfg;
+    },
+  },
+];
 
-const presets = $('presets');
-for (const [name, apply] of Object.entries(PRESETS)) {
-  const btn = document.createElement('button');
-  btn.textContent = name;
-  btn.addEventListener('click', () => {
-    apply();
-    state.autoGrid = true;
-    (document.getElementById('auto-grid') as HTMLInputElement).checked = true;
-    refreshSliders();
-    push();
-  });
-  presets.appendChild(btn);
+const presetsEl = $('presets');
+const presetBtns = new Map<string, HTMLButtonElement>();
+
+function runPreset(preset: Preset): void {
+  state.activePreset = preset.name;
+  for (const [name, btn] of presetBtns) {
+    btn.setAttribute('aria-pressed', String(name === preset.name));
+  }
+  const next = preset.apply();
+  refreshSliders();
+  applyConfig(next);
 }
 
-// Simulation: realistic random variations.
+for (const preset of PRESETS) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'preset-btn';
+  btn.innerHTML = `<span aria-hidden="true">${preset.icon}</span>${preset.name}`;
+  btn.addEventListener('click', () => runPreset(preset));
+  presetBtns.set(preset.name, btn);
+  presetsEl.appendChild(btn);
+}
+
+// --- Live simulation loop ------------------------------------------------------------------------
+
 setInterval(() => {
   if (!state.live) return;
   const jitter = (v: number, amp: number, min = 0, max = Infinity) =>
     Math.round(Math.min(max, Math.max(min, v + (Math.random() - 0.5) * amp)));
-  state.solar = jitter(state.solar, 500, 0, 6000);
-  state.battery = jitter(state.battery, 300, -3000, 3000);
+  state.solar = state.solar > 0 ? jitter(state.solar, 480, 100, 5800) : 0;
+  state.battery = jitter(state.battery, 280, -3200, 3200);
   for (const d of DEVICES) {
     const cur = state.devices[d.entity];
     if (d.typical >= 1000) {
@@ -1008,49 +1112,9 @@ setInterval(() => {
   push();
 }, 1600);
 
-// --- YAML ---------------------------------------------------------------------------------------
+// --- Boot ----------------------------------------------------------------------------------------
 
-$('apply').addEventListener('click', () => {
-  try {
-    applyConfig(parse($<HTMLTextAreaElement>('yaml').value) as LiveEnergyCardConfig);
-  } catch (err) {
-    $('error').textContent = (err as Error).message;
-  }
-});
-$('reset').addEventListener('click', () => applyConfig(structuredClone(DEFAULT_CONFIG)));
-// Same path as "Add card" in Home Assistant: the stub config is imported from the Energy dashboard.
-$('import').addEventListener('click', async () => {
-  const stub = await LiveEnergyCard.getStubConfig(buildHass());
-  applyConfig({ type: 'custom:live-energy-card', ...stub } as LiveEnergyCardConfig);
-});
-
-// Like Home Assistant: a change in the editor is applied to the card, then given back to the editor.
-editor.addEventListener('config-changed', (ev) => {
-  const next = (ev as CustomEvent<{ config: LiveEnergyCardConfig }>).detail.config;
-  try {
-    applyConfig(next);
-  } finally {
-    // An invalid configuration stays in the editor so it can be fixed, as in Home Assistant.
-    if (config !== next) $<HTMLTextAreaElement>('yaml').value = stringify(next);
-  }
-});
-editorPanel.addEventListener('toggle', () => push());
-
-card.addEventListener('hass-action', (ev) => {
-  const { config: c, action } = (ev as CustomEvent).detail;
-  const line = `${new Date().toLocaleTimeString()} · ${action} → ${c.entity ?? '(no entity)'} (${
-    c[`${action}_action`]?.action ?? 'none'
-  })`;
-  const log = $('log');
-  log.textContent = log.textContent === '—' ? line : `${line}\n${log.textContent}`;
-});
-
-new ResizeObserver(() => {
-  $('size').textContent = `${Math.round(frame.clientWidth)} px`;
-}).observe(frame);
-
-document.documentElement.dataset.theme = state.dark ? 'dark' : 'light';
-PRESETS['Full sun, surplus']();
-refreshSliders();
-setWidth();
-applyConfig(config);
+void LiveEnergyCard;
+setWidth(state.width);
+applyTheme();
+runPreset(PRESETS[0]);

@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Live Energy Card · Editor Dev Workbench</title>
+    <link rel="icon" type="image/svg+xml" href="../docs/logo.svg" />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --primary-background-color: #f3f5f8;
+        --secondary-background-color: #e9edf2;
+        --card-background-color: #ffffff;
+        --primary-text-color: #16181d;
+        --secondary-text-color: #646c79;
+        --divider-color: rgba(15, 23, 42, 0.1);
+        --primary-color: #007aff;
+        --ha-card-border-radius: 16px;
+        --ha-card-border-color: rgba(15, 23, 42, 0.06);
+        --ha-card-box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 8px 24px -12px rgba(15, 23, 42, 0.12);
+      }
+
+      :root[data-theme='dark'] {
+        color-scheme: dark;
+        --primary-background-color: #0e1015;
+        --secondary-background-color: #181c24;
+        --card-background-color: #171a21;
+        --primary-text-color: #eef0f4;
+        --secondary-text-color: #8f98a6;
+        --divider-color: rgba(255, 255, 255, 0.1);
+        --primary-color: #0a84ff;
+        --ha-card-border-color: rgba(255, 255, 255, 0.07);
+        --ha-card-box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35), 0 12px 32px -16px rgba(0, 0, 0, 0.6);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        background: var(--primary-background-color);
+        color: var(--primary-text-color);
+      }
+
+      .bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        padding: 14px 20px;
+        border-bottom: 1px solid var(--divider-color);
+        background: var(--card-background-color);
+      }
+
+      .bar h1 {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .bar-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      button,
+      a.btn {
+        font: inherit;
+        font-size: 13px;
+        padding: 6px 12px;
+        border-radius: 999px;
+        border: 1px solid var(--divider-color);
+        background: var(--card-background-color);
+        color: var(--primary-text-color);
+        cursor: pointer;
+        text-decoration: none;
+      }
+
+      button:hover,
+      a.btn:hover {
+        border-color: var(--primary-color);
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 460px;
+        gap: 20px;
+        padding: 20px;
+        align-items: start;
+      }
+
+      @media (max-width: 980px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .preview {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        position: sticky;
+        top: 20px;
+      }
+
+      @media (max-width: 980px) {
+        .preview {
+          position: static;
+        }
+      }
+
+      .panel {
+        background: var(--card-background-color);
+        border: 1px solid var(--divider-color);
+        border-radius: 16px;
+        padding: 16px;
+      }
+
+      textarea {
+        width: 100%;
+        min-height: 200px;
+        font:
+          12px/1.5 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+        border-radius: 10px;
+        border: 1px solid var(--divider-color);
+        background: var(--secondary-background-color);
+        color: var(--primary-text-color);
+        padding: 10px;
+        resize: vertical;
+      }
+
+      .error {
+        color: #ff3b30;
+        font-size: 12px;
+        margin-top: 6px;
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="bar">
+      <h1>
+        <img src="../docs/logo.svg" alt="" width="24" height="24" />
+        Visual Editor · Dev Workbench
+      </h1>
+      <div class="bar-actions">
+        <button type="button" id="btn-lang">Lang: EN</button>
+        <button type="button" id="btn-theme">Theme</button>
+        <button type="button" id="btn-stub">Stub config (Energy import)</button>
+        <button type="button" id="btn-reset">Reset</button>
+        <a class="btn" href="./index.html">← Public Demo</a>
+      </div>
+    </header>
+
+    <main class="grid">
+      <section class="preview">
+        <div id="card"></div>
+        <div class="panel">
+          <textarea id="yaml" spellcheck="false" aria-label="YAML configuration"></textarea>
+          <div class="bar-actions" style="margin-top: 8px">
+            <button type="button" id="btn-apply">Apply YAML</button>
+          </div>
+          <div class="error" id="error"></div>
+        </div>
+      </section>
+
+      <aside class="panel" id="editor"></aside>
+    </main>
+
+    <script type="module" src="./editor-dev.ts"></script>
+  </body>
+</html>

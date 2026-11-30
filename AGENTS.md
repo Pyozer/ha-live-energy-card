@@ -23,7 +23,8 @@ power.
 
 ```bash
 npm install
-npm run dev           # demo outside Home Assistant: http://localhost:5173/demo/
+npm run dev           # demo showcase outside Home Assistant: http://localhost:5173/demo/
+npm run dev:editor    # dev-only visual editor workbench: http://localhost:5173/demo/editor.html
 npm test              # unit tests (Vitest)
 npm run coverage      # tests + coverage thresholds (report in coverage/index.html)
 npm run lint          # Oxlint
@@ -83,8 +84,8 @@ hass + config ─► model/   ─► layout.ts ─► tree.ts ─► live-energy
 | `src/editor/device-list.ts` | Immutable operations on the two-level device list (devices and group members), including `dropDevice` (drag and drop) and `canReorder` (top-level devices are not reorderable by hand while `sort_devices` is on). |
 | `src/editor/drag.ts` | Pure geometry of the device drag and drop: the drop target (before, after, into a group) for a pointer height. |
 | `src/localize/` | `en.ts` is the reference; `fr.ts` is typed against it (a missing key fails to compile). `resolveLanguage` picks the card `language` option, then the HA user language. |
-| `demo/form-stubs.ts` | Stubs for `ha-form`, `ha-svg-icon` and `ha-icon-button`, so the real visual editor renders on the demo page: the form structure, labels, help texts and the values a change writes. |
-| `demo/` | Demo page: simulated `hass`, scenarios, sliders, YAML editor, and a "Visual editor" panel. Stubs for `ha-card`, `ha-icon` (`stubs.ts`), `ha-form`, `ha-svg-icon` and `ha-icon-button` (`form-stubs.ts`). |
+| `demo/form-stubs.ts` | Stubs for `ha-form`, `ha-svg-icon` and `ha-icon-button`, used by the dev-only visual editor workbench (`demo/editor.html` / `npm run dev:editor`) to test form structure, labels, help texts and config round trips locally. |
+| `demo/` | Public interactive showcase (`index.html`, `main.ts`, `stubs.ts`: simulated `hass`, presets, sliders, customize tab, HACS button) and dev-only visual editor workbench (`editor.html`, `editor-dev.ts`, `form-stubs.ts`). |
 | `test/` | Vitest tests, running in Node (no DOM). |
 
 Design rules:
