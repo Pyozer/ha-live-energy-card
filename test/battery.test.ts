@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { batteryEta, batteryRing, belowReserve, combinePacks, formatDuration } from '../src/battery';
+import {
+  BATTERY_RING_GAP,
+  batteryEta,
+  batteryRing,
+  belowReserve,
+  combinePacks,
+  formatDuration,
+} from '../src/battery';
 
 describe('batteryEta', () => {
   it('estimates the time to full while charging', () => {
@@ -56,63 +63,85 @@ describe('batteryRing', () => {
     expect(batteryRing(null)).toEqual([]);
   });
 
-  it('renders min and max blocked zones alongside normal usable charge', () => {
+  it('renders min and max blocked zones separated by a visual gap alongside normal usable charge', () => {
+    const h = BATTERY_RING_GAP / 2;
     expect(batteryRing(65, 10, 90)).toEqual([
-      { start: 0, length: 10, kind: 'min-zone' },
-      { start: 90, length: 10, kind: 'max-zone' },
-      { start: 10, length: 55, kind: 'charge' },
+      { start: h, length: expect.closeTo(10 - 2 * h), kind: 'min-zone' },
+      { start: 90 + h, length: expect.closeTo(10 - 2 * h), kind: 'max-zone' },
+      { start: 10 + h, length: expect.closeTo(65 - (10 + h)), kind: 'charge' },
     ]);
-    // Only max_soc configured (no min_soc).
+    // At full usable charge (soc = 90), the gap before max-zone stays intact (2.2 units).
+    const fullUsable = batteryRing(90, 10, 90)!;
+    const minArc = fullUsable.find((a) => a.kind === 'min-zone')!;
+    const chargeArc = fullUsable.find((a) => a.kind === 'charge')!;
+    const maxArc = fullUsable.find((a) => a.kind === 'max-zone')!;
+    expect(chargeArc.start - (minArc.start + minArc.length)).toBeCloseTo(BATTERY_RING_GAP);
+    expect(maxArc.start - (chargeArc.start + chargeArc.length)).toBeCloseTo(BATTERY_RING_GAP);
+    expect(100 - (maxArc.start + maxArc.length) + minArc.start).toBeCloseTo(BATTERY_RING_GAP);
+
+    // Only max_soc configured (no min_soc): charge leaves a gap at 12 o'clock after max-zone.
     expect(batteryRing(50, undefined, 85)).toEqual([
-      { start: 85, length: 15, kind: 'max-zone' },
-      { start: 0, length: 50, kind: 'charge' },
+      { start: 85 + h, length: expect.closeTo(15 - 2 * h), kind: 'max-zone' },
+      { start: h, length: expect.closeTo(50 - h), kind: 'charge' },
     ]);
     // Unreadable SoC still shows the configured zones with no charge arc.
     expect(batteryRing(null, 10, 90)).toEqual([
-      { start: 0, length: 10, kind: 'min-zone' },
-      { start: 90, length: 10, kind: 'max-zone' },
+      { start: h, length: expect.closeTo(10 - 2 * h), kind: 'min-zone' },
+      { start: 90 + h, length: expect.closeTo(10 - 2 * h), kind: 'max-zone' },
+    ]);
+    // Very narrow zones (< gap) collapse safely to a positive dot instead of negative lengths.
+    expect(batteryRing(50, 1, 99)).toEqual([
+      { start: 0.5, length: 0.01, kind: 'min-zone' },
+      { start: 99.5, length: 0.01, kind: 'max-zone' },
+      { start: 1 + h, length: expect.closeTo(50 - (1 + h)), kind: 'charge' },
     ]);
   });
 
-  it('handles charge at or below min_soc cleanly', () => {
+  it('handles charge at or below min_soc cleanly inside the inset reserve zone', () => {
+    const h = BATTERY_RING_GAP / 2;
+    const minLen = 10 - 2 * h;
     expect(batteryRing(10, 10, 90)).toEqual([
-      { start: 0, length: 10, kind: 'min-zone' },
-      { start: 90, length: 10, kind: 'max-zone' },
-      { start: 0, length: 10, kind: 'low' },
+      { start: h, length: expect.closeTo(minLen), kind: 'min-zone' },
+      { start: 90 + h, length: expect.closeTo(minLen), kind: 'max-zone' },
+      { start: h, length: expect.closeTo(minLen), kind: 'low' },
     ]);
     // Battery dipped slightly below min_soc (e.g. 6 % with 10 % reserve).
     expect(batteryRing(6, 10, 90)).toEqual([
-      { start: 0, length: 10, kind: 'min-zone' },
-      { start: 90, length: 10, kind: 'max-zone' },
-      { start: 0, length: 6, kind: 'low' },
+      { start: h, length: expect.closeTo(minLen), kind: 'min-zone' },
+      { start: 90 + h, length: expect.closeTo(minLen), kind: 'max-zone' },
+      { start: h, length: expect.closeTo(minLen * 0.6), kind: 'low' },
     ]);
   });
 
-  it('handles charge exceeding max_soc cleanly', () => {
+  it('handles charge exceeding max_soc cleanly inside the inset upper zone', () => {
+    const h = BATTERY_RING_GAP / 2;
+    const zoneLen = 10 - 2 * h;
     expect(batteryRing(94, 10, 90)).toEqual([
-      { start: 0, length: 10, kind: 'min-zone' },
-      { start: 90, length: 10, kind: 'max-zone' },
-      { start: 10, length: 80, kind: 'charge' },
-      { start: 90, length: 4, kind: 'overflow' },
+      { start: h, length: expect.closeTo(zoneLen), kind: 'min-zone' },
+      { start: 90 + h, length: expect.closeTo(zoneLen), kind: 'max-zone' },
+      { start: 10 + h, length: expect.closeTo(80 - 2 * h), kind: 'charge' },
+      { start: 90 + h, length: expect.closeTo(zoneLen * 0.4), kind: 'overflow' },
     ]);
   });
 
   it('clamps out-of-range values within 0..100 and guards crossed min/max limits', () => {
+    const h = BATTERY_RING_GAP / 2;
+    const zoneLen = 10 - 2 * h;
     expect(batteryRing(-5, 10, 90)).toEqual([
-      { start: 0, length: 10, kind: 'min-zone' },
-      { start: 90, length: 10, kind: 'max-zone' },
+      { start: h, length: expect.closeTo(zoneLen), kind: 'min-zone' },
+      { start: 90 + h, length: expect.closeTo(zoneLen), kind: 'max-zone' },
     ]);
     expect(batteryRing(120, 10, 90)).toEqual([
-      { start: 0, length: 10, kind: 'min-zone' },
-      { start: 90, length: 10, kind: 'max-zone' },
-      { start: 10, length: 80, kind: 'charge' },
-      { start: 90, length: 10, kind: 'overflow' },
+      { start: h, length: expect.closeTo(zoneLen), kind: 'min-zone' },
+      { start: 90 + h, length: expect.closeTo(zoneLen), kind: 'max-zone' },
+      { start: 10 + h, length: expect.closeTo(80 - 2 * h), kind: 'charge' },
+      { start: 90 + h, length: expect.closeTo(zoneLen), kind: 'overflow' },
     ]);
     // Crossed limits (min > max): effMax becomes min so lengths stay >= 0.
     expect(batteryRing(75, 60, 40)).toEqual([
-      { start: 0, length: 60, kind: 'min-zone' },
-      { start: 60, length: 40, kind: 'max-zone' },
-      { start: 60, length: 15, kind: 'overflow' },
+      { start: h, length: expect.closeTo(60 - 2 * h), kind: 'min-zone' },
+      { start: 60 + h, length: expect.closeTo(40 - 2 * h), kind: 'max-zone' },
+      { start: 60 + h, length: expect.closeTo((40 - 2 * h) * (15 / 40)), kind: 'overflow' },
     ]);
   });
 });

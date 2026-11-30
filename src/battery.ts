@@ -23,7 +23,24 @@ export interface BatteryRingArc {
 /** Longer estimates are not shown: at such a low power, they mean little. */
 export const MAX_ETA_HOURS = 48;
 
+/** Gap between adjacent battery ring segments (in 0..100 pathLength units), matching the Home mix ring. */
+export const BATTERY_RING_GAP = 2.2;
+
 const clampPct = (value: number): number => Math.min(100, Math.max(0, value));
+
+/** Insets an arc at zone boundaries so rounded caps leave a clean gap between colors. */
+function insetArc(
+  start: number,
+  end: number,
+  trimStart: boolean,
+  trimEnd: boolean,
+): { start: number; length: number } {
+  const half = BATTERY_RING_GAP / 2;
+  const s = start + (trimStart ? half : 0);
+  const e = end - (trimEnd ? half : 0);
+  if (e > s) return { start: s, length: e - s };
+  return { start: trimStart && !trimEnd ? s : (start + end) / 2, length: 0.01 };
+}
 
 export function batteryEta(
   socPercent: number | null | undefined,
@@ -70,8 +87,9 @@ export const belowReserve = (pack: BatteryPack): boolean =>
 
 /**
  * Segments of the battery ring (0..100). Optional `min_soc` and `max_soc` appear as distinct
- * blocked zones at the bottom (`0..min_soc`) and top (`max_soc..100`) of the ring. Handles charge
- * levels dipping below `min_soc` or rising above `max_soc`, clamped safely within `0..100`.
+ * blocked zones at the bottom (`0..min_soc`) and top (`max_soc..100`) of the ring, separated by the
+ * same visual gap as the Home mix ring. Handles charge levels dipping below `min_soc` or rising
+ * above `max_soc`, clamped safely within `0..100`.
  */
 export function batteryRing(
   soc: number | null | undefined,
@@ -83,19 +101,45 @@ export function batteryRing(
   const rawMax = maxSoc !== undefined && Number.isFinite(maxSoc) ? clampPct(maxSoc) : 100;
   const max = Math.max(min, rawMax);
   const level = soc === null ? 0 : clampPct(soc);
+  const hasMin = min > 0;
+  const hasMax = max < 100;
+
+  if (!hasMin && !hasMax) {
+    return level > 0 ? [{ start: 0, length: level, kind: 'charge' }] : [];
+  }
 
   const arcs: BatteryRingArc[] = [];
-  if (min > 0) arcs.push({ start: 0, length: min, kind: 'min-zone' });
-  if (max < 100) arcs.push({ start: max, length: 100 - max, kind: 'max-zone' });
+  const half = BATTERY_RING_GAP / 2;
+  const minSpan = hasMin ? insetArc(0, min, min < 100, min < 100) : undefined;
+  const maxSpan = hasMax ? insetArc(max, 100, max > 0, max > 0) : undefined;
+
+  if (minSpan) arcs.push({ ...minSpan, kind: 'min-zone' });
+  if (maxSpan) arcs.push({ ...maxSpan, kind: 'max-zone' });
 
   if (level > 0) {
-    if (min > 0 && level <= min) {
-      arcs.push({ start: 0, length: level, kind: 'low' });
+    if (minSpan && level <= min) {
+      arcs.push({
+        start: minSpan.start,
+        length: Math.max(0.01, minSpan.length * (level / min)),
+        kind: 'low',
+      });
     } else if (level <= max) {
-      arcs.push({ start: min, length: level - min, kind: 'charge' });
+      const chargeStart = min + half;
+      const chargeEnd = Math.min(level, max - half);
+      arcs.push({ start: chargeStart, length: Math.max(0.01, chargeEnd - chargeStart), kind: 'charge' });
     } else {
-      if (max > min) arcs.push({ start: min, length: max - min, kind: 'charge' });
-      arcs.push({ start: max, length: level - max, kind: 'overflow' });
+      if (max > min) {
+        const usable = insetArc(min, max, true, true);
+        arcs.push({ ...usable, kind: 'charge' });
+      }
+      if (maxSpan) {
+        const ratio = (level - max) / (100 - max);
+        arcs.push({
+          start: maxSpan.start,
+          length: Math.max(0.01, maxSpan.length * ratio),
+          kind: 'overflow',
+        });
+      }
     }
   }
   return arcs;

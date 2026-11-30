@@ -293,10 +293,6 @@ export const cardStyles = css`
       stroke 0.3s ease;
   }
 
-  .ring.has-zones circle {
-    stroke-linecap: butt;
-  }
-
   .ring .ring-track {
     stroke: var(--lec-fill-strong);
   }
@@ -313,6 +309,7 @@ export const cardStyles = css`
     line-height: 1;
     color: var(--lec-muted);
     white-space: nowrap;
+    text-transform: none;
     font-variant-numeric: tabular-nums;
     transition: opacity 0.45s var(--lec-ease);
   }
@@ -324,7 +321,7 @@ export const cardStyles = css`
   }
 
   .caption.is-stacked .caption-text {
-    font-size: 10.5px;
+    font-size: 11px;
     line-height: 1.15;
   }
 
@@ -333,7 +330,7 @@ export const cardStyles = css`
   }
 
   .is-unit .caption.is-stacked .caption-text {
-    font-size: 10px;
+    font-size: 10.5px;
   }
 
   .caption strong {

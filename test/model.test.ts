@@ -435,9 +435,9 @@ describe('battery capacity/limits entities, captions and ring arcs', () => {
     expect(live.captionText).toBe('Full in 2 h');
     expect(live.captionLayout).toBe('inline');
     expect(live.ringArcs).toEqual([
-      { start: 0, length: 10, kind: 'min-zone' },
-      { start: 90, length: 10, kind: 'max-zone' },
-      { start: 10, length: 40, kind: 'charge' },
+      { start: 1.1, length: expect.closeTo(7.8), kind: 'min-zone' },
+      { start: 91.1, length: expect.closeTo(7.8), kind: 'max-zone' },
+      { start: 11.1, length: expect.closeTo(38.9), kind: 'charge' },
     ]);
 
     // When entities are unavailable, falls back to fixed capacity (10 kWh), min_soc (15 %), max_soc (95 %).
@@ -452,9 +452,9 @@ describe('battery capacity/limits entities, captions and ring arcs', () => {
     // 45 % of 10 kWh = 4.5 kWh at 1.5 kW = 3 h.
     expect(fallback.status).toBe('Full in 3 h');
     expect(fallback.ringArcs).toEqual([
-      { start: 0, length: 15, kind: 'min-zone' },
-      { start: 95, length: 5, kind: 'max-zone' },
-      { start: 15, length: 35, kind: 'charge' },
+      { start: 1.1, length: expect.closeTo(12.8), kind: 'min-zone' },
+      { start: 96.1, length: expect.closeTo(2.8), kind: 'max-zone' },
+      { start: 16.1, length: expect.closeTo(33.9), kind: 'charge' },
     ]);
   });
 

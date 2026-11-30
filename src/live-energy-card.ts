@@ -446,8 +446,7 @@ export class LiveEnergyCard extends LitElement {
 
   private _renderRing(n: NodeModel): TemplateResult | typeof nothing {
     if (n.kind === 'battery' && n.ringArcs !== undefined) {
-      const hasZones = n.ringArcs.some((a) => a.kind === 'min-zone' || a.kind === 'max-zone');
-      return html`<svg class="ring ${hasZones ? 'has-zones' : ''}" viewBox="0 0 100 100">
+      return html`<svg class="ring" viewBox="0 0 100 100">
         <circle class="ring-track" cx="50" cy="50" r="47" stroke-width="2.6"></circle>
         ${n.ringArcs.map((arc) => {
           const stroke =
