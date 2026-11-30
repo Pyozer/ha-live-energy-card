@@ -266,24 +266,41 @@ function partitionColumns(
 
 /**
  * Picks the block boundary `s` (0..blocks.length) that splits a grid column into blocks above and
- * below the central corridor with the smallest maximum height, never splitting inside a group.
+ * below the central corridor with the smallest total height given the diagram's own room above and
+ * below the home, never splitting inside a group. Ties favor a balanced split (and slightly more
+ * above the corridor on an exact tie, matching `Math.ceil(rows / 2)`).
  */
-function splitCorridor(blocks: DeviceBlock[], pillH: number, memH: number, gap: number): number {
+function splitCorridor(
+  blocks: DeviceBlock[],
+  pillH: number,
+  memH: number,
+  gap: number,
+  above: number,
+  below: number,
+  corridor: number,
+): number {
   let best = 0;
+  let bestTotal = Infinity;
   let bestMax = Infinity;
   let bestDiff = Infinity;
   for (let s = 0; s <= blocks.length; s++) {
     const up = blocksHeight(blocks.slice(0, s), pillH, memH, gap);
     const down = blocksHeight(blocks.slice(s), pillH, memH, gap);
+    const needUp = up > 0 ? corridor / 2 + up : 0;
+    const needDown = down > 0 ? corridor / 2 + down : 0;
+    const total = Math.max(above, needUp) + Math.max(below, needDown);
     const max = Math.max(up, down);
     const diff = Math.abs(up - down);
     // On an exact tie, prefer more above the corridor (`up >= down`), matching `Math.ceil(rows / 2)`.
     const better =
-      max < bestMax - 0.01 ||
-      (Math.abs(max - bestMax) <= 0.01 &&
-        (diff < bestDiff - 0.01 || (Math.abs(diff - bestDiff) <= 0.01 && up >= down)));
+      total < bestTotal - 0.01 ||
+      (Math.abs(total - bestTotal) <= 0.01 &&
+        (max < bestMax - 0.01 ||
+          (Math.abs(max - bestMax) <= 0.01 &&
+            (diff < bestDiff - 0.01 || (Math.abs(diff - bestDiff) <= 0.01 && up >= down)))));
     if (better) {
       best = s;
+      bestTotal = total;
       bestMax = max;
       bestDiff = diff;
     }
@@ -432,24 +449,39 @@ export function computeLayout(input: LayoutInput): Layout {
   const totalW = m.width + (n > 0 ? devGap + devicesW : 0);
   const offsetX = pad + Math.max(0, (W - 2 * pad - totalW) / 2);
 
-  // --- Vertical: home is aligned with the center of the devices (or the bus corridor) ----------
+  // --- Vertical ---------------------------------------------------------------------------------
+  // In grid mode, the central bus corridor runs at `yMid`, so each column splits around it using
+  // the diagram's room above and below the home. In column mode, the sources and the device column
+  // share the card height instead of forcing the column to stay centered on `yMid`: when the
+  // diagram is asymmetric (e.g. no solar or no battery), this avoids dead space and keeps the card
+  // as short as `max(diagramH, columnH)`.
   const { pillH, pillGap } = m;
   const memH = memberHeight(pillH);
   const corridor = clamp(pillH * 0.55, 20, 26);
-  const splits = gridMode ? colBlocks.map((col) => splitCorridor(col, pillH, memH, pillGap)) : [];
-  let devAbove = 0;
-  let devBelow = 0;
+  const splits = gridMode
+    ? colBlocks.map((col) => splitCorridor(col, pillH, memH, pillGap, m.above, m.below, corridor))
+    : [];
+  let yMid: number;
+  let height: number;
   if (gridMode) {
+    let devAbove = 0;
+    let devBelow = 0;
     colBlocks.forEach((col, c) => {
       const s = splits[c];
-      devAbove = Math.max(devAbove, corridor / 2 + blocksHeight(col.slice(0, s), pillH, memH, pillGap));
-      devBelow = Math.max(devBelow, corridor / 2 + blocksHeight(col.slice(s), pillH, memH, pillGap));
+      const upH = blocksHeight(col.slice(0, s), pillH, memH, pillGap);
+      const downH = blocksHeight(col.slice(s), pillH, memH, pillGap);
+      if (upH > 0) devAbove = Math.max(devAbove, corridor / 2 + upH);
+      if (downH > 0) devBelow = Math.max(devBelow, corridor / 2 + downH);
     });
-  } else if (n > 0) {
-    devAbove = devBelow = blocksHeight(blocks, pillH, memH, pillGap) / 2;
+    yMid = pad + Math.max(m.above, devAbove);
+    height = yMid + Math.max(m.below, devBelow) + pad;
+  } else {
+    const diagramH = m.above + m.below;
+    const columnH = n > 0 ? blocksHeight(blocks, pillH, memH, pillGap) : 0;
+    const contentH = Math.max(diagramH, columnH);
+    yMid = pad + (contentH - diagramH) / 2 + m.above;
+    height = pad + contentH + pad;
   }
-  const yMid = pad + Math.max(m.above, devAbove);
-  const height = yMid + Math.max(m.below, devBelow) + pad;
 
   const { nodes, units } = placeSources(input, m, offsetX, yMid);
   const { D } = m;
@@ -466,7 +498,8 @@ export function computeLayout(input: LayoutInput): Layout {
       placeBlocks(upBlocks, x, yMid - corridor / 2 - upH, pillW, pillH, memH, pillGap, nodes);
       placeBlocks(downBlocks, x, yMid + corridor / 2, pillW, pillH, memH, pillGap, nodes);
     } else {
-      const top = yMid - blocksHeight(col, pillH, memH, pillGap) / 2;
+      const colH = blocksHeight(col, pillH, memH, pillGap);
+      const top = clamp(yMid - colH / 2, pad, height - pad - colH);
       placeBlocks(col, x, top, pillW, pillH, memH, pillGap, nodes);
       // Devices above the home, for the bus when the line style uses one.
       above.push(columns[c].filter((id) => nodes[id].y < yMid - 0.5).length);

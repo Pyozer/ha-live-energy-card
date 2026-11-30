@@ -417,6 +417,167 @@ describe('computeLayout', () => {
       assertNoOverlap(unitsStacked);
     });
   });
+
+  describe('asymmetric vertical placement', () => {
+    it('column mode uses the full card height instead of growing when one side of the diagram is empty', () => {
+      for (const sources of [
+        { solar: false, grid: true, battery: true },
+        { solar: true, grid: true, battery: false },
+      ]) {
+        const diagramOnly = computeLayout({ width: 800, ...sources, devices: [] });
+        // 4 devices fit inside the diagram height, so the card does not grow at all.
+        const four = computeLayout({
+          width: 800,
+          ...sources,
+          devices: devices(4),
+          devicesLayout: 'column',
+        });
+        expect(four.height).toBeCloseTo(diagramOnly.height);
+        assertNoOverlap(four);
+
+        // 1 device stays directly aligned with the home bubble (straight horizontal flow).
+        const one = computeLayout({
+          width: 800,
+          ...sources,
+          devices: devices(1),
+          devicesLayout: 'column',
+        });
+        expect(one.nodes['device:0'].y).toBeCloseTo(one.nodes.home.y);
+        expect(one.height).toBeCloseTo(diagramOnly.height);
+        assertNoOverlap(one);
+      }
+    });
+
+    it('column mode centers the sources vertically when the device list is taller than the diagram', () => {
+      const layout = computeLayout({
+        width: 800,
+        solar: false,
+        grid: true,
+        battery: true,
+        devices: devices(6),
+        devicesLayout: 'column',
+      });
+      assertNoOverlap(layout);
+      const first = layout.nodes['device:0'];
+      const last = layout.nodes['device:5'];
+      // Devices span the entire stage height (equal top and bottom padding).
+      expect(first.y - first.h / 2).toBeCloseTo(layout.height - (last.y + last.h / 2));
+      // The home row sits below the top device and above the bottom device (clean T-junction).
+      expect(layout.devices.above[0]).toBeGreaterThanOrEqual(1);
+      expect(layout.devices.above[0]).toBeLessThan(6);
+      // Sources are vertically centered inside the card rather than pushed to the bottom.
+      const topGap = layout.nodes.home.y - layout.nodes.home.h / 2;
+      const bottomGap = layout.height - (layout.nodes.battery.y + layout.nodes.battery.h / 2);
+      expect(topGap).toBeGreaterThan(20);
+      expect(bottomGap).toBeGreaterThan(20);
+    });
+
+    it('column mode always keeps a T-junction on the bus for 2+ devices', () => {
+      for (const sources of [
+        { solar: false, grid: true, battery: true },
+        { solar: true, grid: true, battery: false },
+        { solar: false, grid: true, battery: false },
+        { solar: true, grid: true, battery: true },
+      ]) {
+        for (const n of [2, 3, 4, 6, 9]) {
+          const layout = computeLayout({
+            width: 800,
+            ...sources,
+            devices: devices(n),
+            devicesLayout: 'column',
+          });
+          assertNoOverlap(layout);
+          expect(layout.devices.above[0], `${JSON.stringify(sources)} n=${n}`).toBeGreaterThanOrEqual(1);
+          expect(layout.devices.above[0], `${JSON.stringify(sources)} n=${n}`).toBeLessThan(n);
+        }
+      }
+    });
+
+    it('grid mode splits columns asymmetrically around the bus corridor when one side has more room', () => {
+      const noSolar = computeLayout({
+        width: 900,
+        solar: false,
+        grid: true,
+        battery: true,
+        devices: devices(8),
+        devicesLayout: 'grid',
+        devicesColumns: 2,
+      });
+      assertNoOverlap(noSolar);
+      // With battery below and no solar above, more devices go below the corridor than above.
+      noSolar.devices.columns.forEach((col, c) => {
+        expect(noSolar.devices.above[c]).toBeLessThan(col.length - noSolar.devices.above[c]);
+      });
+
+      const noBattery = computeLayout({
+        width: 900,
+        solar: true,
+        grid: true,
+        battery: false,
+        devices: devices(8),
+        devicesLayout: 'grid',
+        devicesColumns: 2,
+      });
+      assertNoOverlap(noBattery);
+      // With solar above and no battery below, more devices go above the corridor than below.
+      noBattery.devices.columns.forEach((col, c) => {
+        expect(noBattery.devices.above[c]).toBeGreaterThan(col.length - noBattery.devices.above[c]);
+      });
+
+      // Both solar and battery present: 2 columns of 4 stay balanced 2/2.
+      const both = computeLayout({
+        width: 900,
+        solar: true,
+        grid: true,
+        battery: true,
+        devices: devices(8),
+        devicesLayout: 'grid',
+        devicesColumns: 2,
+      });
+      expect(both.devices.above).toEqual([2, 2]);
+      assertNoOverlap(both);
+
+      // Every bus edge stays valid even when a column places all its blocks on one side of the corridor.
+      const allBelow = computeLayout({
+        width: 900,
+        solar: false,
+        grid: true,
+        battery: true,
+        devices: devices(6),
+        devicesLayout: 'grid',
+        devicesColumns: 2,
+      });
+      assertNoOverlap(allBelow);
+      for (const edge of buildDeviceTree(allBelow.devices)) {
+        expect(edge.geometry(allBelow.nodes)?.d, edge.id).toMatch(/^M/);
+      }
+    });
+
+    it('compact and small bubbles stay never taller than default on asymmetric layouts', () => {
+      for (const sources of [
+        { solar: false, grid: true, battery: true },
+        { solar: true, grid: true, battery: false },
+      ]) {
+        for (const devicesLayout of ['column', 'grid'] as const) {
+          for (const n of [1, 4, 6, 8, 12]) {
+            const base = { width: 900, ...sources, devices: devices(n), devicesLayout };
+            const full = computeLayout(base);
+            for (const opts of [
+              { compact: true },
+              { smallBubbles: true },
+              { compact: true, smallBubbles: true },
+            ]) {
+              const layout = computeLayout({ ...base, ...opts });
+              assertNoOverlap(layout);
+              expect(layout.height, `${JSON.stringify(sources)} ${devicesLayout} n=${n}`).toBeLessThanOrEqual(
+                full.height,
+              );
+            }
+          }
+        }
+      }
+    });
+  });
 });
 
 const state = (id: string, value: string | number, unit = 'W'): HassEntity => ({
