@@ -126,8 +126,18 @@ export const fr: DeepStrings<typeof en> = {
       max_import:
         'Un anneau se remplit jusqu’à cette valeur et la bulle devient rouge au-delà, par ex. votre puissance souscrite.',
       capacity:
-        'Avec le niveau de charge, affiche le temps restant jusqu’à la charge complète ou la réserve.',
-      min_soc: 'Charge que la batterie conserve : l’estimation s’arrête là et l’anneau devient rouge.',
+        'Avec le niveau de charge, affiche le temps restant jusqu’à la charge maximale ou la réserve (kWh, jusqu’à 2 décimales, ou une entité d’énergie).',
+      capacity_entity: 'Lue en Wh ou kWh.',
+      min_soc:
+        'Réserve minimale conservée : l’estimation de décharge s’arrête là et la zone est indiquée sur l’anneau.',
+      min_soc_entity: 'Lue en % (0 à 100).',
+      max_soc:
+        'Limite maximale de charge : l’estimation de charge s’arrête là et la zone bloquée est indiquée sur l’anneau.',
+      max_soc_entity: 'Lue en % (0 à 100).',
+      caption_mode:
+        'Choisissez d’afficher le temps restant, uniquement l’état (charge/décharge) ou seulement le pourcentage.',
+      caption_layout:
+        'Sur une ligne (72 % · Pleine dans 1 h 30), sur deux lignes ou compact (72 % · ↑ 1 h 30).',
       energy_entity_unit: 'Compteur cumulatif en kWh. Affiche la variation depuis minuit.',
       intensity_entity: 'En gCO2eq/kWh, par ex. avec l’intégration Electricity Maps.',
       hide_when_zero_card:
@@ -140,7 +150,7 @@ export const fr: DeepStrings<typeof en> = {
         'Ce que l’anneau atteint une fois plein : la puissance crête des panneaux, ou la limite de l’onduleur si elle est plus basse.',
       max_power_device:
         'La barre sous l’appareil se remplit jusqu’à cette valeur, par ex. sa puissance nominale.',
-      max_power_entity: 'Lue en W ou kW. Remplace la valeur tant qu’elle est disponible.',
+      max_power_entity: 'Lue en W, kW, Wc ou kWc.',
       grid_charge_entity:
         'Puissance que la batterie tire du réseau en charge. Le reste de sa charge compte comme solaire.',
       exclude_from_untracked: 'Pour un appareil sur un circuit séparé, ou déjà compté par un autre appareil.',
@@ -171,7 +181,13 @@ export const fr: DeepStrings<typeof en> = {
       max_import: 'Limite de soutirage',
       max_power_entity: 'Entité de puissance maximale',
       capacity: 'Capacité utile',
-      min_soc: 'Réserve',
+      capacity_entity: 'Entité de capacité utile',
+      min_soc: 'Réserve minimale',
+      min_soc_entity: 'Entité de réserve minimale',
+      max_soc: 'Charge maximale',
+      max_soc_entity: 'Entité de charge maximale',
+      caption_mode: 'État et temps restant',
+      caption_layout: 'Format de la légende',
       charge_color: 'Couleur de charge',
       invert: 'Inverser le signe',
       grid_charge_entity: 'Puissance tirée du réseau',
@@ -250,6 +266,13 @@ export const fr: DeepStrings<typeof en> = {
       none: 'Aucun',
       fixed: 'Valeur fixe',
       entity: 'Entité de prix',
+      entity_value: 'Entité',
+      caption_eta: 'Temps restant et état',
+      caption_state: 'État uniquement',
+      caption_none: 'Pourcentage uniquement',
+      caption_inline: 'Une ligne',
+      caption_stacked: 'Deux lignes',
+      caption_compact: 'Compact (↑ 1 h 30)',
       cost: 'Entité de coût',
       earnings: 'Entité de gains',
       calculated: 'Calculées (à partir du prix d’achat)',

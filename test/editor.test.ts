@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BATTERY_VALUE_FIELDS,
+  DEVICE_VALUE_FIELDS,
   deviceFormData,
   deviceFromForm,
   fromFormData,
@@ -8,9 +10,12 @@ import {
   priceMode,
   priceModesOf,
   savingsMode,
+  SOLAR_VALUE_FIELDS,
   toFormData,
   unitFormData,
   unitFromForm,
+  valueMode,
+  valueModesOf,
 } from '../src/editor/form';
 import { addUnit, dropUnit, removeUnit, shiftUnit, unitsOf, updateUnit } from '../src/editor/unit-list';
 import { EditorSchema, fieldHelper, fieldLabel, formLabel, type Schema } from '../src/editor/schema';
@@ -465,15 +470,38 @@ describe('editor schema', () => {
         ...fieldNames(schema.card(base, { price: 'cost', export_price: 'earnings' }), 'label'),
         ...fieldNames(schema.card(base, { price: 'fixed', export_price: 'entity' }), 'label'),
         ...fieldNames(schema.card(base, { price: 'entity', export_price: 'fixed' }), 'label'),
-        ...fieldNames(schema.device({ entity: 'sensor.x' }), 'label'),
+        ...fieldNames(schema.device({ entity: 'sensor.x' }, { max_power: 'fixed' }), 'label'),
+        ...fieldNames(schema.device({ entity: 'sensor.x' }, { max_power: 'entity' }), 'label'),
         ...fieldNames(schema.device(group), 'label'),
         ...fieldNames(
           schema.card({ ...base, solar: { separate: true }, battery: { separate: true } }),
           'label',
         ),
         ...[false, true].flatMap((separate) => [
-          ...fieldNames(schema.unit('solar', { entity: 'sensor.x' }, separate), 'label'),
-          ...fieldNames(schema.unit('battery', { entity: 'sensor.x' }, separate), 'label'),
+          ...fieldNames(
+            schema.unit('solar', { entity: 'sensor.x' }, separate, { max_power: 'fixed' }),
+            'label',
+          ),
+          ...fieldNames(
+            schema.unit('solar', { entity: 'sensor.x' }, separate, { max_power: 'entity' }),
+            'label',
+          ),
+          ...fieldNames(
+            schema.unit('battery', { entity: 'sensor.x' }, separate, {
+              capacity: 'fixed',
+              min_soc: 'fixed',
+              max_soc: 'fixed',
+            }),
+            'label',
+          ),
+          ...fieldNames(
+            schema.unit('battery', { entity: 'sensor.x' }, separate, {
+              capacity: 'entity',
+              min_soc: 'entity',
+              max_soc: 'entity',
+            }),
+            'label',
+          ),
         ]),
       ];
       const missing = [...new Set(names)].filter((n) => fieldLabel(t, n) === n);
@@ -518,7 +546,9 @@ describe('editor units', () => {
 
   it('a unit reads one entity, and has a bubble only when it is shown on its own', () => {
     const single = names(schema.unit('solar', {}, false));
-    expect(single).toEqual(['entity', 'invert', 'max_power', 'max_power_entity', 'energy_entity']);
+    expect(single).toEqual(['entity', 'invert', 'max_power_mode', 'energy_entity']);
+    expect(names(schema.unit('solar', {}, false, { max_power: 'fixed' }))).toContain('max_power');
+    expect(names(schema.unit('solar', {}, false, { max_power: 'entity' }))).toContain('max_power_entity');
     expect(names(schema.unit('solar', {}, true))).toEqual(
       expect.arrayContaining([...single, 'name', 'icon', 'color', 'hide_when_zero', 'secondary_entity']),
     );
@@ -530,15 +560,109 @@ describe('editor units', () => {
         'discharge_entity',
         'grid_charge_entity',
         'soc_entity',
-        'capacity',
-        'min_soc',
+        'capacity_mode',
+        'min_soc_mode',
+        'max_soc_mode',
       ]),
     );
     expect(battery).not.toContain('name');
-    expect(names(schema.unit('battery', {}, true))).toContain('charge_color');
+    expect(names(schema.unit('battery', {}, true))).toEqual(
+      expect.arrayContaining(['charge_color', 'caption_mode', 'caption_layout']),
+    );
+    // Hiding the battery caption status hides caption_layout too.
+    expect(names(schema.unit('battery', { caption_mode: 'none' }, true))).not.toContain('caption_layout');
+    expect(names(schema.node('battery', { ...base, battery: { caption_mode: 'none' } }))).not.toContain(
+      'caption_layout',
+    );
+    // Capacity number input accepts 2 decimals (step 0.01).
+    const capGrid = schema
+      .unit('battery', { capacity: 5.12 }, false)
+      .flatMap((s) => (Array.isArray(s.schema) ? (s.schema as Schema[]) : [s]))
+      .find((s) => s.name === 'capacity') as { selector: { number: { step: number } } };
+    expect(capGrid.selector.number.step).toBe(0.01);
     // One entity, not a list: several make several units.
     const entity = schema.unit('solar', {}, false)[0] as { selector: { entity: { multiple?: boolean } } };
     expect(entity.selector.entity.multiple).toBeUndefined();
+  });
+
+  it('uniform value/entity mode selectors round-trip cleanly across solar, battery and devices', () => {
+    expect(valueMode(undefined, 'capacity')).toBe('none');
+    expect(valueMode({ capacity: 5.12 }, 'capacity')).toBe('fixed');
+    expect(valueMode({ capacity_entity: 'sensor.c' }, 'capacity')).toBe('entity');
+    expect(valueMode({ capacity: 5.12, capacity_entity: 'sensor.c' }, 'capacity')).toBe('entity');
+    expect(valueMode(undefined, 'capacity', 'fixed')).toBe('fixed');
+
+    expect(
+      valueModesOf(
+        { capacity_mode: 'fixed', min_soc_mode: 'entity', max_soc_mode: 'bogus' },
+        BATTERY_VALUE_FIELDS,
+      ),
+    ).toEqual({ capacity: 'fixed', min_soc: 'entity' });
+    expect(valueModesOf({ max_power_mode: 'entity' }, SOLAR_VALUE_FIELDS)).toEqual({ max_power: 'entity' });
+    expect(valueModesOf({ max_power_mode: 'fixed' }, DEVICE_VALUE_FIELDS)).toEqual({ max_power: 'fixed' });
+
+    // Unit form: switching mode drops the opposite field and never persists *_mode.
+    const batData = unitFormData(
+      'battery',
+      { entity: 'sensor.b', capacity: 5.12, min_soc_entity: 'sensor.min', max_soc: 90 },
+      true,
+    );
+    expect(batData).toMatchObject({
+      capacity_mode: 'fixed',
+      min_soc_mode: 'entity',
+      max_soc_mode: 'fixed',
+      caption_mode: 'eta',
+      caption_layout: 'stacked',
+    });
+    expect(
+      unitFromForm(
+        'battery',
+        {
+          ...batData,
+          capacity_mode: 'entity',
+          capacity_entity: 'sensor.cap',
+          min_soc_mode: 'none',
+          caption_mode: 'state',
+          caption_layout: 'compact',
+        },
+        undefined,
+        true,
+      ),
+    ).toEqual({
+      entity: 'sensor.b',
+      capacity_entity: 'sensor.cap',
+      max_soc: 90,
+      caption_mode: 'state',
+      caption_layout: 'compact',
+    });
+
+    // Battery node caption defaults (eta / inline) are dropped when unchanged, kept when overridden.
+    const batNode = roundTrip({ ...base, battery: { units: [{ entity: 'sensor.b' }] } }, (d) =>
+      Object.assign(d.battery as object, { caption_mode: 'none', caption_layout: 'stacked' }),
+    );
+    expect(batNode.battery).toMatchObject({ caption_mode: 'none', caption_layout: 'stacked' });
+    expect(
+      roundTrip(batNode, (d) =>
+        Object.assign(d.battery as object, { caption_mode: 'eta', caption_layout: 'inline' }),
+      ).battery,
+    ).toEqual({ units: [{ entity: 'sensor.b' }] });
+
+    // Device form: max_power mode drops the opposite field.
+    const devData = deviceFormData({ entity: 'sensor.d', max_power: 2000 }, true);
+    expect(devData.max_power_mode).toBe('fixed');
+    expect(
+      deviceFromForm(
+        { ...devData, max_power_mode: 'entity', max_power_entity: 'sensor.max' },
+        { entity: 'sensor.d' },
+        true,
+      ),
+    ).toEqual({ entity: 'sensor.d', max_power_entity: 'sensor.max' });
+
+    // Entity pickers next to mode selectors are unlabeled in the form, but named in fieldLabel.
+    for (const f of ['max_power_entity', 'capacity_entity', 'min_soc_entity', 'max_soc_entity']) {
+      expect(formLabel(t, { name: f })).toBe('');
+      expect(fieldLabel(t, f)).not.toBe(f);
+    }
   });
 
   it('explains the switch', () => {
@@ -685,7 +809,17 @@ describe('entity issues', () => {
     const config: LiveEnergyCardConfig = {
       ...base,
       solar: { units: [{ entity: 'sensor.solar' }, { entity: 'sensor.solar_day' }] },
-      battery: { units: [{ entity: 'sensor.solar', soc_entity: 'sensor.solar' }] },
+      battery: {
+        units: [
+          {
+            entity: 'sensor.solar',
+            soc_entity: 'sensor.solar',
+            capacity_entity: 'sensor.soc',
+            min_soc_entity: 'sensor.solar_day',
+            max_soc_entity: 'sensor.missing_max',
+          },
+        ],
+      },
       devices: [{ name: 'IT', devices: [{ entity: 'sensor.gone' }] }],
     };
     expect(entityIssues(config, hass)).toEqual([
@@ -702,6 +836,26 @@ describe('entity issues', () => {
         entity: 'sensor.solar',
         problem: 'kind',
         expected: 'percent',
+      },
+      {
+        where: { group: 'battery', index: 0 },
+        field: 'capacity_entity',
+        entity: 'sensor.soc',
+        problem: 'kind',
+        expected: 'energy',
+      },
+      {
+        where: { group: 'battery', index: 0 },
+        field: 'min_soc_entity',
+        entity: 'sensor.solar_day',
+        problem: 'kind',
+        expected: 'percent',
+      },
+      {
+        where: { group: 'battery', index: 0 },
+        field: 'max_soc_entity',
+        entity: 'sensor.missing_max',
+        problem: 'missing',
       },
       { where: [0, 0], field: 'entity', entity: 'sensor.gone', problem: 'missing' },
     ]);

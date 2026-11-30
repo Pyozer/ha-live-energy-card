@@ -2,6 +2,7 @@ import { entitySelector, type EntityKind } from '../entities';
 import { LANGUAGE_NAMES, SUPPORTED_LANGUAGES, type LocalizeKey } from '../localize/localize';
 import type { UnitGroup } from '../source-units';
 import type {
+  BatteryBubbleConfig,
   BatteryUnitConfig,
   DeviceConfig,
   EntityRef,
@@ -15,9 +16,11 @@ import {
   PRICE_FIELDS,
   priceMode,
   savingsMode,
+  valueMode,
   type NodeKey,
   type PriceKey,
   type PriceModes,
+  type ValueModes,
 } from './form';
 import type { EditorSection } from './validation';
 
@@ -60,12 +63,12 @@ export const SECTION_ICONS: Record<EditorSection, string> = {
 
 const grid = (schema: Schema[]): Schema => ({ type: 'grid', name: '', schema });
 
-const select = (t: Translate, name: string, values: readonly string[]): Schema => ({
+const select = (t: Translate, name: string, values: readonly string[], prefix = ''): Schema => ({
   name,
   selector: {
     select: {
       mode: 'dropdown',
-      options: values.map((v) => ({ value: v, label: t(`editor.option.${v}` as LocalizeKey) })),
+      options: values.map((v) => ({ value: v, label: t(`editor.option.${prefix}${v}` as LocalizeKey) })),
     },
   },
 });
@@ -110,6 +113,43 @@ export class EditorSchema {
     return { name: 'separate', label: `separate_${kind}`, selector: { boolean: {} } };
   }
 
+  /** Mode selector (`none` / `fixed` / `entity`) showing only the chosen value or entity field. */
+  private valueOrEntity(
+    cfg: Record<string, unknown>,
+    spec: {
+      value: string;
+      kind: EntityKind;
+      number: Record<string, unknown>;
+      helper?: string;
+    },
+    modes: ValueModes,
+  ): Schema {
+    const entityName = `${spec.value}_entity`;
+    const mode = valueMode(cfg, spec.value, modes[spec.value]);
+    return grid([
+      {
+        name: `${spec.value}_mode`,
+        label: spec.value,
+        helper: spec.helper ?? spec.value,
+        selector: {
+          select: {
+            mode: 'dropdown',
+            options: [
+              { value: 'none', label: this.t('editor.option.none') },
+              { value: 'fixed', label: this.t('editor.option.fixed') },
+              { value: 'entity', label: this.t('editor.option.entity_value') },
+            ],
+          },
+        },
+      },
+      ...(mode === 'fixed'
+        ? [{ name: spec.value, helper: '', selector: { number: spec.number } }]
+        : mode === 'entity'
+          ? [{ name: entityName, selector: this.entity(spec.kind, cfg[entityName]) }]
+          : []),
+    ]);
+  }
+
   /**
    * Fields of a node. The solar and battery sources only have their bubble here, as a single one:
    * with `separate`, the bubble is that of each unit. What they read is set on their units.
@@ -117,14 +157,14 @@ export class EditorSchema {
   node(kind: NodeKey, config: LiveEnergyCardConfig): Schema[] {
     if (!isUnitGroup(kind)) return [...this.sourceReads(kind, config[kind]), ...this.sourceAppearance(kind)];
     const separate = this.separateToggle(kind);
-    return config[kind]?.separate ? [separate] : [separate, ...this.bubble(kind)];
+    return config[kind]?.separate ? [separate] : [separate, ...this.bubble(kind, config[kind])];
   }
 
   /**
    * Fields of a unit of the solar or battery source: what it reads, then its bubble when the source
    * is shown one bubble per unit.
    */
-  unit(group: UnitGroup, unit: BatteryUnitConfig, separate: boolean): Schema[] {
+  unit(group: UnitGroup, unit: BatteryUnitConfig, separate: boolean, modes: ValueModes = {}): Schema[] {
     const cfg = unit as Record<string, unknown>;
     const power = (name: string): Schema => ({ name, selector: this.entity('power', cfg[name]) });
     const energy: Schema = {
@@ -138,7 +178,16 @@ export class EditorSchema {
         ? [
             power('entity'),
             grid(booleans(['invert'])),
-            grid([watts('max_power', 0, { helper: 'max_power_solar' }), power('max_power_entity')]),
+            this.valueOrEntity(
+              cfg,
+              {
+                value: 'max_power',
+                kind: 'power',
+                number: { min: 0, mode: 'box', unit_of_measurement: 'W' },
+                helper: 'max_power_solar',
+              },
+              modes,
+            ),
             energy,
           ]
         : [
@@ -146,24 +195,42 @@ export class EditorSchema {
             grid([power('charge_entity'), power('discharge_entity')]),
             grid(booleans(['invert'])),
             { name: 'soc_entity', selector: this.entity('percent', cfg.soc_entity) },
-            grid([
+            this.valueOrEntity(
+              cfg,
               {
-                name: 'capacity',
-                selector: { number: { min: 0, step: 0.1, mode: 'box', unit_of_measurement: 'kWh' } },
+                value: 'capacity',
+                kind: 'energy',
+                number: { min: 0, step: 0.01, mode: 'box', unit_of_measurement: 'kWh' },
               },
+              modes,
+            ),
+            this.valueOrEntity(
+              cfg,
               {
-                name: 'min_soc',
-                selector: { number: { min: 0, max: 100, mode: 'box', unit_of_measurement: '%' } },
+                value: 'min_soc',
+                kind: 'percent',
+                number: { min: 0, max: 100, step: 1, mode: 'box', unit_of_measurement: '%' },
               },
-            ]),
+              modes,
+            ),
+            this.valueOrEntity(
+              cfg,
+              {
+                value: 'max_soc',
+                kind: 'percent',
+                number: { min: 0, max: 100, step: 1, mode: 'box', unit_of_measurement: '%' },
+              },
+              modes,
+            ),
             energy,
             power('grid_charge_entity'),
           ];
-    return [...reads, ...(separate ? this.bubble(group) : [])];
+    return [...reads, ...(separate ? this.bubble(group, unit) : [])];
   }
 
   /** What a bubble shows and does: its look, whether it hides at zero, its custom line, its actions. */
-  bubble(kind: UnitGroup): Schema[] {
+  bubble(kind: UnitGroup, cfg?: BatteryBubbleConfig): Schema[] {
+    const captionMode = cfg?.caption_mode ?? 'eta';
     return [
       grid([
         { name: 'name', selector: { text: {} } },
@@ -171,6 +238,16 @@ export class EditorSchema {
         { name: 'color', selector: { ui_color: { include_none: false } } },
         ...(kind === 'battery' ? [{ name: 'charge_color', selector: { ui_color: {} } }] : []),
       ]),
+      ...(kind === 'battery'
+        ? [
+            grid([
+              select(this.t, 'caption_mode', ['eta', 'state', 'none'], 'caption_'),
+              ...(captionMode !== 'none'
+                ? [select(this.t, 'caption_layout', ['inline', 'stacked', 'compact'], 'caption_')]
+                : []),
+            ]),
+          ]
+        : []),
       grid(booleans(['hide_when_zero'])),
       { name: 'secondary_entity', selector: ANY_ENTITY },
       actionsSchema(this.t),
@@ -355,15 +432,21 @@ export class EditorSchema {
     }));
   }
 
-  device(dev: DeviceConfig): Schema[] {
+  device(dev: DeviceConfig, modes: ValueModes = {}): Schema[] {
     const group = isGroup(dev);
     return [
       // A group's entity is optional (a circuit meter); without it, its members are added up.
       { name: group ? 'group_entity' : 'entity', selector: this.entity('power', dev.entity, true) },
-      grid([
-        watts('max_power', 0, { helper: 'max_power_device' }),
-        { name: 'max_power_entity', selector: this.entity('power', dev.max_power_entity) },
-      ]),
+      this.valueOrEntity(
+        dev as Record<string, unknown>,
+        {
+          value: 'max_power',
+          kind: 'power',
+          number: { min: 0, mode: 'box', unit_of_measurement: 'W' },
+          helper: 'max_power_device',
+        },
+        modes,
+      ),
       grid([
         { name: 'name', selector: { text: {} } },
         { name: 'icon', selector: { icon: {} } },
@@ -387,15 +470,20 @@ const UNLABELED_FIELDS: ReadonlySet<string> = new Set([
   'cost_entity',
   'earnings_entity',
   'savings_entity',
+  'max_power_entity',
+  'capacity_entity',
+  'min_soc_entity',
+  'max_soc_entity',
 ]);
 
-/** Label shown by the form: none for the entity pickers of a price source. */
+/** Label shown by the form: none for the entity pickers of a source selector. */
 export function formLabel(t: Translate, field: FieldRef): string {
   return UNLABELED_FIELDS.has(field.name) ? '' : fieldLabel(t, field.label ?? field.name);
 }
 
 /** Help text under a field: `editor.helper.<helper, label or name>`, empty when there is none. */
 export function fieldHelper(t: Translate, field: FieldRef): string {
+  if (field.helper === '') return '';
   const key = `editor.helper.${field.helper ?? field.label ?? field.name}` as LocalizeKey;
   const text = t(key);
   return text === key ? '' : text;

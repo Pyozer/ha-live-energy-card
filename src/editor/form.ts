@@ -5,6 +5,7 @@ import type { UnitGroup } from '../source-units';
 import type {
   AnimationToggles,
   BaseNodeConfig,
+  BatteryConfig,
   BatteryUnitConfig,
   CostConfig,
   DeviceConfig,
@@ -52,6 +53,46 @@ export type SavingsMode = 'calculated' | 'savings';
 /** Source chosen in the editor for prices (and savings) that have no value yet. */
 export type PriceModes = Partial<Record<PriceKey, PriceMode>> & { savings?: SavingsMode };
 
+/** Source of a numeric-or-entity setting: off (`none`), fixed number (`fixed`), or live entity (`entity`). */
+export type ValueMode = 'none' | 'fixed' | 'entity';
+export type ValueModes = Record<string, ValueMode | undefined>;
+
+export const SOLAR_VALUE_FIELDS = ['max_power'] as const;
+export const BATTERY_VALUE_FIELDS = ['capacity', 'min_soc', 'max_soc'] as const;
+export const DEVICE_VALUE_FIELDS = ['max_power'] as const;
+
+/** Source of a value/entity pair. A set field wins (entity first); `chosen` applies while empty. */
+export function valueMode(
+  cfg: Record<string, unknown> | undefined,
+  field: string,
+  chosen?: ValueMode,
+): ValueMode {
+  if (cfg?.[`${field}_entity`]) return 'entity';
+  if (typeof cfg?.[field] === 'number') return 'fixed';
+  return chosen ?? 'none';
+}
+
+/** Value sources picked in form data for the given base fields. */
+export function valueModesOf(data: Record<string, unknown>, fields: readonly string[]): ValueModes {
+  const out: ValueModes = {};
+  for (const field of fields) {
+    const mode = data[`${field}_mode`];
+    if (mode === 'none' || mode === 'fixed' || mode === 'entity') out[field] = mode;
+  }
+  return out;
+}
+
+/** Drops synthetic `*_mode` keys and keeps only the field matching each chosen mode. */
+function applyValueModes(target: Record<string, unknown>, fields: readonly string[]): void {
+  for (const field of fields) {
+    const mode = target[`${field}_mode`];
+    delete target[`${field}_mode`];
+    if (mode === undefined) continue;
+    if (mode !== 'fixed') delete target[field];
+    if (mode !== 'entity') delete target[`${field}_entity`];
+  }
+}
+
 /**
  * Source of a price. A set field wins, ready-made amount first, then the price entity, like the
  * card; `chosen` only applies while the price has no value yet, so the matching field can be shown
@@ -84,7 +125,19 @@ export function toFormData(config: LiveEnergyCardConfig, modes: PriceModes = {})
     // The units are edited in their own list.
     delete cfg.units;
     const hide = { hide_when_zero: cfg.hide_when_zero ?? hideDefault(kind, config.hide_when_zero) };
-    if (isUnitGroup(kind)) return { ...cfg, separate: !!cfg.separate, ...hide };
+    if (isUnitGroup(kind)) {
+      return {
+        ...cfg,
+        separate: !!cfg.separate,
+        ...(kind === 'battery'
+          ? {
+              caption_mode: cfg.caption_mode ?? 'eta',
+              caption_layout: cfg.caption_layout ?? 'inline',
+            }
+          : {}),
+        ...hide,
+      };
+    }
     const base = cfg as BaseNodeConfig;
     return {
       ...cfg,
@@ -167,6 +220,11 @@ export function fromFormData(
       // The units are edited in their own list and kept from `previous`.
       const node = cfg as SolarConfig;
       if (node.separate === false) delete node.separate;
+      if (kind === 'battery') {
+        const bat = cfg as BatteryConfig;
+        if (bat.caption_mode === 'eta') delete bat.caption_mode;
+        if (bat.caption_layout === 'inline') delete bat.caption_layout;
+      }
       const units = (previous[kind] as SolarConfig | undefined)?.units;
       if (units?.length) node.units = units;
       else delete node.units;
@@ -240,11 +298,16 @@ export function fromFormData(
 }
 
 /** Form data of a device. A group's entity is shown as `group_entity`, which has its own label. */
-export function deviceFormData(dev: DeviceConfig, globalHide: boolean | undefined): Record<string, unknown> {
+export function deviceFormData(
+  dev: DeviceConfig,
+  globalHide: boolean | undefined,
+  modes: ValueModes = {},
+): Record<string, unknown> {
   return {
     ...dev,
     [isGroup(dev) ? 'group_entity' : 'entity']: entityIds(dev.entity),
     energy_entity: entityIds(dev.energy_entity),
+    max_power_mode: valueMode(dev as Record<string, unknown>, 'max_power', modes.max_power),
     hide_when_zero: dev.hide_when_zero ?? hideDefault('device', globalHide),
   };
 }
@@ -256,8 +319,10 @@ export function deviceFromForm(
   globalHide: boolean | undefined,
 ): DeviceConfig {
   const { group_entity, ...rest } = data as DeviceConfig & { group_entity?: unknown };
+  const raw = { ...rest } as Record<string, unknown>;
+  applyValueModes(raw, DEVICE_VALUE_FIELDS);
   const group = isGroup(previous);
-  const value: DeviceConfig = { ...rest };
+  const value: DeviceConfig = raw as DeviceConfig;
   value.entity = compactRef(group ? group_entity : rest.entity) ?? (group ? undefined : '');
   value.energy_entity = compactRef(rest.energy_entity);
   if (group) value.devices = previous?.devices ?? [];
@@ -274,8 +339,22 @@ export function unitFormData(
   group: UnitGroup,
   unit: BatteryUnitConfig,
   globalHide: boolean | undefined,
+  modes: ValueModes = {},
 ): Record<string, unknown> {
-  return { ...unit, hide_when_zero: unit.hide_when_zero ?? hideDefault(group, globalHide) };
+  const raw = unit as Record<string, unknown>;
+  const fields = group === 'battery' ? BATTERY_VALUE_FIELDS : SOLAR_VALUE_FIELDS;
+  const modeEntries = Object.fromEntries(fields.map((f) => [`${f}_mode`, valueMode(raw, f, modes[f])]));
+  return {
+    ...unit,
+    ...modeEntries,
+    ...(group === 'battery'
+      ? {
+          caption_mode: unit.caption_mode ?? 'eta',
+          caption_layout: unit.caption_layout ?? 'stacked',
+        }
+      : {}),
+    hide_when_zero: unit.hide_when_zero ?? hideDefault(group, globalHide),
+  };
 }
 
 /** Unit config from its form data: only what differs from the defaults is written. */
@@ -285,7 +364,13 @@ export function unitFromForm(
   previous: BatteryUnitConfig | undefined,
   globalHide: boolean | undefined,
 ): BatteryUnitConfig {
-  const value = { ...data } as BatteryUnitConfig;
+  const raw = { ...data } as Record<string, unknown>;
+  applyValueModes(raw, group === 'battery' ? BATTERY_VALUE_FIELDS : SOLAR_VALUE_FIELDS);
+  if (group === 'battery') {
+    if (raw.caption_mode === 'eta') delete raw.caption_mode;
+    if (raw.caption_layout === 'stacked') delete raw.caption_layout;
+  }
+  const value = raw as BatteryUnitConfig;
   if (value.hide_when_zero === hideDefault(group, globalHide) && previous?.hide_when_zero === undefined)
     delete value.hide_when_zero;
   if (value.invert === false) delete value.invert;

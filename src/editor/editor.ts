@@ -33,6 +33,7 @@ import {
 import { dropTargetAt } from './drag';
 import { DragController, measureBlocks } from './drag-controller';
 import {
+  DEVICE_VALUE_FIELDS,
   deviceFormData,
   deviceFromForm,
   fromFormData,
@@ -40,8 +41,10 @@ import {
   NESTED_SECTIONS,
   priceModesOf,
   toFormData,
+  valueModesOf,
   type NestedSection,
   type PriceModes,
+  type ValueModes,
 } from './form';
 import {
   EditorSchema,
@@ -73,6 +76,7 @@ export class LiveEnergyCardEditor extends LitElement {
     _openSections: { state: true },
     _importStatus: { state: true },
     _priceModes: { state: true },
+    _deviceModes: { state: true },
   };
 
   declare hass?: HomeAssistant;
@@ -85,6 +89,8 @@ export class LiveEnergyCardEditor extends LitElement {
   declare _importStatus?: { ok: boolean; text: string };
   /** Price sources picked in the form, for prices that have no value yet. */
   declare _priceModes: PriceModes;
+  /** Value/entity sources chosen in the open device form before a value is filled in. */
+  declare _deviceModes: ValueModes;
   /** Drag and drop of the devices, among the top level and the groups. */
   private readonly _drag = new DragController(this, {
     list: () => this.renderRoot.querySelector<HTMLElement>('.devices'),
@@ -112,6 +118,7 @@ export class LiveEnergyCardEditor extends LitElement {
     this._expanded = '';
     this._openSections = new Set();
     this._priceModes = {};
+    this._deviceModes = {};
   }
 
   setConfig(config: LiveEnergyCardConfig): void {
@@ -162,6 +169,7 @@ export class LiveEnergyCardEditor extends LitElement {
 
   private _deviceChanged(path: DevicePath, ev: CustomEvent): void {
     ev.stopPropagation();
+    this._deviceModes = valueModesOf(ev.detail.value, DEVICE_VALUE_FIELDS);
     const previous = deviceAt(this._devices(), path);
     const value = deviceFromForm(ev.detail.value, previous, this._config?.hide_when_zero);
     this._setDevices(updateDevice(this._devices(), path, value));
@@ -190,18 +198,21 @@ export class LiveEnergyCardEditor extends LitElement {
 
   private _removeDevice(path: DevicePath): void {
     this._expanded = '';
+    this._deviceModes = {};
     this._setDevices(removeDevice(this._devices(), path));
   }
 
   private _addDevice(group?: number): void {
     const result = addDevice(this._devices(), { entity: '' }, group);
     this._expanded = pathKey(result.path);
+    this._deviceModes = {};
     this._setDevices(result.devices);
   }
 
   private _addGroup(): void {
     const result = addDevice(this._devices(), { name: this._t('node.group'), devices: [] });
     this._expanded = pathKey(result.path);
+    this._deviceModes = {};
     this._setDevices(result.devices);
   }
 
@@ -214,6 +225,7 @@ export class LiveEnergyCardEditor extends LitElement {
       return;
     }
     this._expanded = '';
+    this._deviceModes = {};
     this._emit(mergeEnergyImport(this._config!, imported));
     this._importStatus = { ok: true, text: this._t('editor.import_done', { count: String(count) }) };
   }
@@ -312,7 +324,7 @@ export class LiveEnergyCardEditor extends LitElement {
           unitsOf(source).length > 0 && !source?.separate
             ? html`
                 <div class="sub-heading">${this._t('editor.appearance')}</div>
-                ${this._form(schema.bubble(group), group)}
+                ${this._form(schema.bubble(group, source), group)}
               `
             : nothing
         }
@@ -400,7 +412,10 @@ export class LiveEnergyCardEditor extends LitElement {
   private _renderDevice(dev: DeviceConfig, path: DevicePath, issues: EntityIssue[]): TemplateResult {
     const key = pathKey(path);
     const expanded = this._expanded === key;
-    const toggle = () => (this._expanded = expanded ? '' : key);
+    const toggle = () => {
+      this._deviceModes = {};
+      this._expanded = expanded ? '' : key;
+    };
     const group = isGroup(dev);
     const members = dev.devices ?? [];
     const ids = entityIds(dev.entity);
@@ -457,8 +472,8 @@ export class LiveEnergyCardEditor extends LitElement {
             ? html`<div class="device-body">
                 <ha-form
                   .hass=${this.hass}
-                  .data=${deviceFormData(dev, this._config!.hide_when_zero)}
-                  .schema=${this._schema().device(dev)}
+                  .data=${deviceFormData(dev, this._config!.hide_when_zero, this._deviceModes)}
+                  .schema=${this._schema().device(dev, this._deviceModes)}
                   .computeLabel=${this._label}
                   .computeHelper=${this._helper}
                   @value-changed=${(ev: CustomEvent) => this._deviceChanged(path, ev)}

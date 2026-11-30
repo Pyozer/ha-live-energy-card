@@ -194,16 +194,26 @@ describe('maximum power of a solar unit', () => {
   it('has short labels and explains what the maximum is for', () => {
     const schema = new EditorSchema((key) => key, undefined);
     const entries = [
-      ...schema.unit('solar', { entity: 'sensor.roof' }, false),
-      ...schema.device({ entity: 'sensor.heater' }),
+      ...schema.unit('solar', { entity: 'sensor.roof' }, false, { max_power: 'fixed' }),
+      ...schema.unit('solar', { entity: 'sensor.roof' }, false, { max_power: 'entity' }),
+      ...schema.device({ entity: 'sensor.heater' }, { max_power: 'fixed' }),
+      ...schema.device({ entity: 'sensor.heater' }, { max_power: 'entity' }),
     ].flatMap((s) => (Array.isArray(s.schema) ? (s.schema as Schema[]) : [s]));
-    const maxima = entries.filter((s) => s.name === 'max_power' || s.name === 'max_power_entity');
-    expect(maxima).toHaveLength(4);
+    const modeFields = entries.filter((s) => s.name === 'max_power_mode');
+    const entityFields = entries.filter((s) => s.name === 'max_power_entity');
+    const valueFields = entries.filter((s) => s.name === 'max_power');
+    expect(modeFields).toHaveLength(4);
+    expect(entityFields).toHaveLength(2);
+    expect(valueFields).toHaveLength(2);
     for (const lang of ['en', 'fr']) {
       const t = (key: Parameters<typeof localize>[1]) => localize(lang, key);
-      for (const entry of maxima) {
+      for (const entry of [...modeFields, ...entityFields]) {
         const field = entry as unknown as FieldRef;
         expect(fieldHelper(t, field), `${lang} ${field.name} ${field.helper ?? ''}`).not.toBe('');
+      }
+      // Fixed value box next to the mode dropdown omits the duplicate helper.
+      for (const entry of valueFields) {
+        expect(fieldHelper(t, entry as unknown as FieldRef)).toBe('');
       }
       for (const field of ['max_power', 'max_power_entity']) {
         expect(localize(lang, `editor.field.${field}` as Parameters<typeof localize>[1]).length).toBeLessThan(

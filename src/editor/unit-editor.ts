@@ -13,7 +13,14 @@ import type { BatteryConfig, BatteryUnitConfig, HomeAssistant, SolarConfig } fro
 import { entityIds } from '../units';
 import { dropTargetAt } from './drag';
 import { DragController, measureBlocks } from './drag-controller';
-import { unitFormData, unitFromForm } from './form';
+import {
+  BATTERY_VALUE_FIELDS,
+  SOLAR_VALUE_FIELDS,
+  unitFormData,
+  unitFromForm,
+  valueModesOf,
+  type ValueModes,
+} from './form';
 import { EditorSchema, fieldHelper, formLabel, NODE_ICONS, type FieldRef } from './schema';
 import { editorStyles } from './styles';
 import { addUnit, dropUnit, removeUnit, shiftUnit, unitsOf, updateUnit } from './unit-list';
@@ -32,6 +39,7 @@ export class LiveEnergyCardUnitEditor extends LitElement {
     hideWhenZero: { attribute: false },
     issues: { attribute: false },
     _open: { state: true },
+    _modes: { state: true },
   };
 
   declare hass?: HomeAssistant;
@@ -43,6 +51,8 @@ export class LiveEnergyCardUnitEditor extends LitElement {
   declare issues: EntityIssue[];
   /** Index of the unit being edited, -1 when none. */
   declare _open: number;
+  /** Value/entity sources chosen in the open unit form before a value is filled in. */
+  declare _modes: ValueModes;
 
   private readonly _drag = new DragController(this, {
     list: () => this.renderRoot.querySelector<HTMLElement>('.units'),
@@ -61,6 +71,7 @@ export class LiveEnergyCardUnitEditor extends LitElement {
     this.group = 'solar';
     this.issues = [];
     this._open = -1;
+    this._modes = {};
   }
 
   private _t(key: LocalizeKey, vars?: Record<string, string>): string {
@@ -77,12 +88,15 @@ export class LiveEnergyCardUnitEditor extends LitElement {
   }
 
   private _change(node: SolarConfig | BatteryConfig, open = this._open): void {
+    if (open !== this._open) this._modes = {};
     this._open = open;
     this.dispatchEvent(new CustomEvent('units-changed', { detail: { node } }));
   }
 
   private _unitChanged(index: number, ev: CustomEvent): void {
     ev.stopPropagation();
+    const fields = this.group === 'battery' ? BATTERY_VALUE_FIELDS : SOLAR_VALUE_FIELDS;
+    this._modes = valueModesOf(ev.detail.value, fields);
     const previous = unitsOf(this.source)[index];
     const value = unitFromForm(this.group, ev.detail.value, previous, this.hideWhenZero);
     this._change(updateUnit(this.source ?? {}, index, value));
@@ -145,7 +159,10 @@ export class LiveEnergyCardUnitEditor extends LitElement {
 
   private _renderUnit(unit: BatteryUnitConfig, index: number): TemplateResult {
     const expanded = this._open === index;
-    const toggle = () => (this._open = expanded ? -1 : index);
+    const toggle = () => {
+      this._modes = {};
+      this._open = expanded ? -1 : index;
+    };
     const ids = entityIds(unit.entity ?? unit.discharge_entity ?? unit.charge_entity);
     const state = ids.length ? this.hass!.states[ids[0]] : undefined;
     const separate = !!this.source?.separate;
@@ -197,11 +214,12 @@ export class LiveEnergyCardUnitEditor extends LitElement {
             ? html`<div class="device-body">
                 <ha-form
                   .hass=${this.hass}
-                  .data=${unitFormData(this.group, unit, this.hideWhenZero)}
+                  .data=${unitFormData(this.group, unit, this.hideWhenZero, this._modes)}
                   .schema=${new EditorSchema((key, vars) => this._t(key, vars), this.hass).unit(
                     this.group,
                     unit,
                     separate,
+                    this._modes,
                   )}
                   .computeLabel=${this._label}
                   .computeHelper=${this._helper}
