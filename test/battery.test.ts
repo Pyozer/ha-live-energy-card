@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { batteryEta, belowReserve, combinePacks, formatDuration } from '../src/battery';
+import { batteryEta, batteryRing, belowReserve, combinePacks, formatDuration } from '../src/battery';
 
 describe('batteryEta', () => {
   it('estimates the time to full while charging', () => {
@@ -7,9 +7,20 @@ describe('batteryEta', () => {
     expect(batteryEta(50, 2000, 0, 10)).toEqual({ until: 'full', hours: 2.5 });
   });
 
+  it('estimates the time up to max_soc while charging and supports decimal capacities', () => {
+    // 5.12 kWh from 40 % to 90 % = 2.56 kWh at 1000 W = 2.56 h.
+    expect(batteryEta(40, 1000, 0, 5.12, 10, 90)?.hours).toBeCloseTo(2.56);
+    expect(batteryEta(40, 1000, 0, 5.12, 10, 90)?.until).toBe('full');
+    // Already at or above max_soc: nothing left to charge.
+    expect(batteryEta(90, 1000, 0, 5.12, 10, 90)).toBeNull();
+    expect(batteryEta(94, 1000, 0, 5.12, 10, 90)).toBeNull();
+  });
+
   it('estimates the time down to the reserve while discharging', () => {
     // 10 kWh at 60 % with a 10 % reserve: 5 kWh at 1 kW.
     expect(batteryEta(60, 0, 1000, 10, 10)).toEqual({ until: 'empty', hours: 5 });
+    // 1.92 kWh from 50 % to 10 % = 0.768 kWh at 384 W = 2 h.
+    expect(batteryEta(50, 0, 384, 1.92, 10, 95)?.hours).toBeCloseTo(2);
   });
 
   it('gives no estimate once the target is reached', () => {
@@ -34,6 +45,78 @@ describe('batteryEta', () => {
   });
 });
 
+describe('batteryRing', () => {
+  it('returns undefined when there is no charge level', () => {
+    expect(batteryRing(undefined, 10, 90)).toBeUndefined();
+  });
+
+  it('returns a single charge arc when no min or max zones are set', () => {
+    expect(batteryRing(60)).toEqual([{ start: 0, length: 60, kind: 'charge' }]);
+    expect(batteryRing(0)).toEqual([]);
+    expect(batteryRing(null)).toEqual([]);
+  });
+
+  it('renders min and max blocked zones alongside normal usable charge', () => {
+    expect(batteryRing(65, 10, 90)).toEqual([
+      { start: 0, length: 10, kind: 'min-zone' },
+      { start: 90, length: 10, kind: 'max-zone' },
+      { start: 10, length: 55, kind: 'charge' },
+    ]);
+    // Only max_soc configured (no min_soc).
+    expect(batteryRing(50, undefined, 85)).toEqual([
+      { start: 85, length: 15, kind: 'max-zone' },
+      { start: 0, length: 50, kind: 'charge' },
+    ]);
+    // Unreadable SoC still shows the configured zones with no charge arc.
+    expect(batteryRing(null, 10, 90)).toEqual([
+      { start: 0, length: 10, kind: 'min-zone' },
+      { start: 90, length: 10, kind: 'max-zone' },
+    ]);
+  });
+
+  it('handles charge at or below min_soc cleanly', () => {
+    expect(batteryRing(10, 10, 90)).toEqual([
+      { start: 0, length: 10, kind: 'min-zone' },
+      { start: 90, length: 10, kind: 'max-zone' },
+      { start: 0, length: 10, kind: 'low' },
+    ]);
+    // Battery dipped slightly below min_soc (e.g. 6 % with 10 % reserve).
+    expect(batteryRing(6, 10, 90)).toEqual([
+      { start: 0, length: 10, kind: 'min-zone' },
+      { start: 90, length: 10, kind: 'max-zone' },
+      { start: 0, length: 6, kind: 'low' },
+    ]);
+  });
+
+  it('handles charge exceeding max_soc cleanly', () => {
+    expect(batteryRing(94, 10, 90)).toEqual([
+      { start: 0, length: 10, kind: 'min-zone' },
+      { start: 90, length: 10, kind: 'max-zone' },
+      { start: 10, length: 80, kind: 'charge' },
+      { start: 90, length: 4, kind: 'overflow' },
+    ]);
+  });
+
+  it('clamps out-of-range values within 0..100 and guards crossed min/max limits', () => {
+    expect(batteryRing(-5, 10, 90)).toEqual([
+      { start: 0, length: 10, kind: 'min-zone' },
+      { start: 90, length: 10, kind: 'max-zone' },
+    ]);
+    expect(batteryRing(120, 10, 90)).toEqual([
+      { start: 0, length: 10, kind: 'min-zone' },
+      { start: 90, length: 10, kind: 'max-zone' },
+      { start: 10, length: 80, kind: 'charge' },
+      { start: 90, length: 10, kind: 'overflow' },
+    ]);
+    // Crossed limits (min > max): effMax becomes min so lengths stay >= 0.
+    expect(batteryRing(75, 60, 40)).toEqual([
+      { start: 0, length: 60, kind: 'min-zone' },
+      { start: 60, length: 40, kind: 'max-zone' },
+      { start: 60, length: 15, kind: 'overflow' },
+    ]);
+  });
+});
+
 describe('combinePacks', () => {
   it('has no level without any sensor', () => {
     expect(combinePacks([])).toEqual({ soc: undefined });
@@ -55,19 +138,27 @@ describe('combinePacks', () => {
     ).toBeCloseTo(60);
   });
 
-  it('adds the capacities and weights the reserve, when every battery has a level and a capacity', () => {
+  it('adds the capacities and weights the reserve and max_soc, when every battery has a level and a capacity', () => {
     expect(
       combinePacks([
-        { soc: 80, capacity: 10, min_soc: 10 },
-        { soc: 20, capacity: 5, min_soc: 40 },
+        { soc: 80, capacity: 10, min_soc: 10, max_soc: 90 },
+        { soc: 20, capacity: 5, min_soc: 40, max_soc: 96 },
       ]),
-    ).toEqual({ soc: expect.closeTo(60), capacity: 15, min_soc: 20 });
+    ).toEqual({ soc: expect.closeTo(60), capacity: 15, min_soc: 20, max_soc: 92 });
     expect(
       combinePacks([
         { soc: 80, capacity: 10 },
         { soc: 20, capacity: 5 },
       ]).min_soc,
     ).toBe(0);
+  });
+
+  it('keeps min_soc and max_soc even without a capacity, for the ring and reserve alert', () => {
+    expect(combinePacks([{ soc: 50, min_soc: 10, max_soc: 90 }])).toEqual({
+      soc: 50,
+      min_soc: 10,
+      max_soc: 90,
+    });
   });
 
   it('gives no capacity, so no estimate, on part of the batteries', () => {
@@ -81,10 +172,11 @@ describe('combinePacks', () => {
   });
 
   it('a single battery is itself', () => {
-    expect(combinePacks([{ soc: 42, capacity: 8, min_soc: 5 }])).toEqual({
+    expect(combinePacks([{ soc: 42, capacity: 8, min_soc: 5, max_soc: 95 }])).toEqual({
       soc: 42,
       capacity: 8,
       min_soc: 5,
+      max_soc: 95,
     });
   });
 });

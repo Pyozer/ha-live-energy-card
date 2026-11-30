@@ -81,14 +81,44 @@ describe('validateConfig units', () => {
     expect(config.battery?.units).toEqual([{ entity: 'sensor.b', capacity: 5 }]);
   });
 
-  it('keeps the reserve of a battery unit within 0..100', () => {
-    const minSoc = (min_soc: unknown) =>
-      validateConfig({ ...base, battery: { units: [{ entity: 'sensor.b', min_soc }] } }).battery?.units?.[0]
-        .min_soc;
-    expect(minSoc(-10)).toBe(0);
-    expect(minSoc('150')).toBe(100);
-    expect(minSoc(20)).toBe(20);
-    expect(minSoc(undefined)).toBeUndefined();
+  it('keeps the reserve and maximum charge of a battery unit within 0..100, and supports decimal capacity', () => {
+    const unit = (extra: object) =>
+      validateConfig({ ...base, battery: { units: [{ entity: 'sensor.b', ...extra }] } }).battery?.units?.[0];
+    expect(unit({ min_soc: -10 })?.min_soc).toBe(0);
+    expect(unit({ min_soc: '150' })?.min_soc).toBe(100);
+    expect(unit({ min_soc: 20 })?.min_soc).toBe(20);
+    expect(unit({})?.min_soc).toBeUndefined();
+    expect(unit({ max_soc: -5 })?.max_soc).toBe(0);
+    expect(unit({ max_soc: '120' })?.max_soc).toBe(100);
+    expect(unit({ max_soc: 90 })?.max_soc).toBe(90);
+    expect(unit({ capacity: '5.12' })?.capacity).toBe(5.12);
+  });
+
+  it('drops unknown battery caption options on the node and its units', () => {
+    const config = validateConfig({
+      ...base,
+      battery: {
+        caption_mode: 'bogus' as never,
+        caption_layout: 'nope' as never,
+        units: [
+          {
+            entity: 'sensor.b',
+            caption_mode: 'invalid' as never,
+            caption_layout: 'weird' as never,
+          },
+          {
+            entity: 'sensor.b2',
+            caption_mode: 'state',
+            caption_layout: 'compact',
+          },
+        ],
+      },
+    });
+    expect(config.battery?.caption_mode).toBeUndefined();
+    expect(config.battery?.caption_layout).toBeUndefined();
+    expect(config.battery?.units?.[0].caption_mode).toBeUndefined();
+    expect(config.battery?.units?.[0].caption_layout).toBeUndefined();
+    expect(config.battery?.units?.[1]).toMatchObject({ caption_mode: 'state', caption_layout: 'compact' });
   });
 
   it('accepts a unit written as a bare entity id', () => {
@@ -156,13 +186,31 @@ describe('validateConfig units', () => {
       solar: { secondary_entity: 'sensor.day', units: [{ entity: 'sensor.a' }] },
       battery: {
         units: [
-          { entity: 'sensor.b', soc_entity: 'sensor.s', grid_charge_entity: 'sensor.gc' },
+          {
+            entity: 'sensor.b',
+            soc_entity: 'sensor.s',
+            grid_charge_entity: 'sensor.gc',
+            capacity_entity: 'sensor.cap',
+            min_soc_entity: 'sensor.min',
+            max_soc_entity: 'sensor.max',
+          },
           { charge_entity: 'sensor.c', discharge_entity: 'sensor.d' },
         ],
       },
     });
     expect(new Set(watchedEntities(config))).toEqual(
-      new Set(['sensor.day', 'sensor.a', 'sensor.b', 'sensor.s', 'sensor.gc', 'sensor.c', 'sensor.d']),
+      new Set([
+        'sensor.day',
+        'sensor.a',
+        'sensor.b',
+        'sensor.s',
+        'sensor.gc',
+        'sensor.cap',
+        'sensor.min',
+        'sensor.max',
+        'sensor.c',
+        'sensor.d',
+      ]),
     );
   });
 });

@@ -1,8 +1,9 @@
+import type { BatteryRingArc } from '../battery';
 import type { FlowResult, Ratios } from '../compute';
 import type { Stats } from '../cost';
 import type { PathGeometry, Rect, SourceFlowId } from '../layout';
 import type { UnitGroup } from '../source-units';
-import type { ActionConfig, AnimationToggles } from '../types';
+import type { ActionConfig, AnimationToggles, BatteryCaptionLayout } from '../types';
 
 export type NodeKind = 'solar' | 'grid' | 'battery' | 'home' | 'device';
 
@@ -36,8 +37,14 @@ export interface NodeModel {
   active: boolean;
   /** State label (Exporting, Charging…). */
   status?: string;
+  /** Visible caption text next to / below a battery's charge percentage (omitted when hidden). */
+  captionText?: string;
+  /** Layout of the battery caption (`inline`, `stacked`, or `compact`). */
+  captionLayout?: BatteryCaptionLayout;
   secondary?: string;
   soc?: number | null;
+  /** Battery ring arcs (charge, optional `min_soc` / `max_soc` blocked zones, low / overflow). */
+  ringArcs?: BatteryRingArc[];
   /**
    * Solar bubble with a known maximum power, grid bubble with an import limit: the share of it
    * reached (0 to 1), `null` when unavailable. Drives the ring, like the charge of a battery.

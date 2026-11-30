@@ -1,4 +1,11 @@
-import { batteryEta, belowReserve, combinePacks, formatDuration, type BatteryPack } from '../battery';
+import {
+  batteryEta,
+  batteryRing,
+  belowReserve,
+  combinePacks,
+  formatDuration,
+  type BatteryPack,
+} from '../battery';
 import { DEFAULT_COLORS, resolveColor } from '../colors';
 import { splitSigned, thresholded, type FlowResult, type SourceInputs } from '../compute';
 import {
@@ -9,6 +16,9 @@ import {
   type UnitGroup,
 } from '../source-units';
 import type {
+  BatteryBubbleConfig,
+  BatteryCaptionLayout,
+  BatteryCaptionMode,
   BatteryConfig,
   BatteryUnitConfig,
   BubbleConfig,
@@ -20,7 +30,7 @@ import type {
   SolarConfig,
   SolarUnitConfig,
 } from '../types';
-import { readPercentAverage, type Reading } from '../units';
+import { readEnergyKwh, readPercent, readPercentAverage, type Reading } from '../units';
 import { EXPORT_STATISTIC } from '../energy-today';
 import { hasEntity, powerShare, readMaxPower, readRef, shareStatus, type ModelContext } from './context';
 import { actionsFor, batteryIcon, cleanName, gridSecondary, nodeSecondary } from './format';
@@ -97,13 +107,32 @@ const readable = (units: { available: boolean }[], separate: boolean | undefined
 const totalMaxPower = (units: SolarUnitReading[]): number | undefined =>
   units.every((u) => u.maxPower !== undefined) ? sum(units.map((u) => u.maxPower!)) : undefined;
 
+/** Usable capacity of a battery unit (kWh): its entity while readable and positive, else fixed value. */
+function readCapacity(hass: HomeAssistant, unit: BatteryUnitConfig): number | undefined {
+  const live = unit.capacity_entity ? readEnergyKwh(hass.states[unit.capacity_entity]) : null;
+  const kwh = live !== null && live > 0 ? live : Number(unit.capacity);
+  return Number.isFinite(kwh) && kwh > 0 ? kwh : undefined;
+}
+
+/** Charge limit of a battery unit (%): its entity while readable, else fixed value, clamped 0..100. */
+function readSocLimit(
+  hass: HomeAssistant,
+  entityId: string | undefined,
+  fixed: number | undefined,
+): number | undefined {
+  const live = entityId ? readPercent(hass.states[entityId]) : null;
+  if (live !== null) return live;
+  if (typeof fixed === 'number' && Number.isFinite(fixed)) return Math.min(100, Math.max(0, fixed));
+  return undefined;
+}
+
 export function readSources(config: LiveEnergyCardConfig, hass: HomeAssistant): SourceReadings {
   const solarList: SolarUnitReading[] = solarUnits(config.solar).map((unit) => {
     const r = readRef(hass, unit.config.entity, unit.config.invert)!;
     return { unit, available: r.available, value: r.value ?? 0, maxPower: readMaxPower(hass, unit.config) };
   });
   const batteryList: BatteryUnitReading[] = batteryUnits(config.battery).map((unit) => {
-    const { discharge_entity, charge_entity, soc_entity, capacity, min_soc } = unit.config;
+    const { discharge_entity, charge_entity, soc_entity } = unit.config;
     const pair = readPair(hass, unit.config, discharge_entity, charge_entity);
     const net = pair.positive - pair.negative;
     const charge = Math.max(0, -net);
@@ -119,8 +148,9 @@ export function readSources(config: LiveEnergyCardConfig, hass: HomeAssistant): 
         fromGrid === null || fromGrid === undefined ? undefined : Math.max(0, charge - Math.max(0, fromGrid)),
       pack: {
         soc: hasEntity(soc_entity) ? readPercentAverage(hass.states, soc_entity) : undefined,
-        capacity,
-        min_soc,
+        capacity: readCapacity(hass, unit.config),
+        min_soc: readSocLimit(hass, unit.config.min_soc_entity, unit.config.min_soc),
+        max_soc: readSocLimit(hass, unit.config.max_soc_entity, unit.config.max_soc),
       },
     };
   });
@@ -223,20 +253,44 @@ function solarNode(
 function batteryNode(
   ctx: ModelContext,
   id: string,
-  bubble: BubbleConfig,
+  bubble: BatteryBubbleConfig,
   entity: string | undefined,
   pack: BatteryPack,
   power: { charge: number; discharge: number },
   available: boolean,
   look: NodeLook & { chargeColor: string },
+  isUnit = false,
 ): NodeModel {
   const { t, globalHide } = ctx;
   const charging = power.charge > 0;
   const net = power.discharge - power.charge;
   const active = net !== 0;
   const eta = available
-    ? batteryEta(pack.soc, power.charge, power.discharge, pack.capacity, pack.min_soc)
+    ? batteryEta(pack.soc, power.charge, power.discharge, pack.capacity, pack.min_soc, pack.max_soc)
     : null;
+  const simpleState = charging
+    ? t('state.charging')
+    : power.discharge > 0
+      ? t('state.discharging')
+      : t('state.idle');
+  const etaText = eta
+    ? t(eta.until === 'full' ? 'state.full_in' : 'state.empty_in', { time: formatDuration(eta.hours) })
+    : undefined;
+  const captionMode: BatteryCaptionMode = bubble.caption_mode ?? 'eta';
+  const captionLayout: BatteryCaptionLayout = bubble.caption_layout ?? (isUnit ? 'stacked' : 'inline');
+  let captionText: string | undefined;
+  if (captionMode === 'state') {
+    captionText = simpleState;
+  } else if (captionMode === 'eta') {
+    if (eta) {
+      captionText =
+        captionLayout === 'compact'
+          ? `${eta.until === 'full' ? '↑' : '↓'} ${formatDuration(eta.hours)}`
+          : etaText;
+    } else if (active || captionLayout === 'inline') {
+      captionText = simpleState;
+    }
+  }
   return {
     id,
     kind: 'battery',
@@ -248,14 +302,11 @@ function batteryNode(
     active,
     // With a charge level configured, an idle battery stays visible unless explicitly hidden.
     visible: !(available && !active && (bubble.hide_when_zero ?? (globalHide && pack.soc === undefined))),
-    status: eta
-      ? t(eta.until === 'full' ? 'state.full_in' : 'state.empty_in', { time: formatDuration(eta.hours) })
-      : charging
-        ? t('state.charging')
-        : power.discharge > 0
-          ? t('state.discharging')
-          : t('state.idle'),
+    status: etaText ?? simpleState,
+    captionText,
+    captionLayout,
     soc: pack.soc,
+    ringArcs: batteryRing(pack.soc, pack.min_soc, pack.max_soc),
     low: belowReserve(pack),
     secondary: nodeSecondary(ctx.hass, bubble, ctx.todayEnergy.get(id)),
     actions: actionsFor(bubble, entity),
@@ -351,6 +402,7 @@ function unitNodes(
               ),
               name: unitName(ctx, group, unit),
             },
+            true,
           ),
         );
   for (const node of units) node.unit = group;

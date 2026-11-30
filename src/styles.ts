@@ -25,6 +25,9 @@ export const cardStyles = css`
     --lec-group-border: color-mix(in srgb, var(--lec-text) 12%, transparent);
     --lec-separator: color-mix(in srgb, var(--lec-text) 9%, transparent);
     --lec-idle-line: color-mix(in srgb, var(--lec-text) 14%, transparent);
+    --lec-ring-min: color-mix(in srgb, var(--lec-alert) 40%, var(--lec-fill-strong));
+    --lec-ring-max: color-mix(in srgb, var(--lec-export) 36%, var(--lec-fill-strong));
+    --lec-ring-max-fill: var(--lec-export);
     --lec-ease: cubic-bezier(0.32, 0.72, 0, 1);
     display: block;
   }
@@ -290,6 +293,10 @@ export const cardStyles = css`
       stroke 0.3s ease;
   }
 
+  .ring.has-zones circle {
+    stroke-linecap: butt;
+  }
+
   .ring .ring-track {
     stroke: var(--lec-fill-strong);
   }
@@ -308,6 +315,25 @@ export const cardStyles = css`
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
     transition: opacity 0.45s var(--lec-ease);
+  }
+
+  .caption.is-stacked {
+    flex-direction: column;
+    gap: 2px;
+    text-align: center;
+  }
+
+  .caption.is-stacked .caption-text {
+    font-size: 10.5px;
+    line-height: 1.15;
+  }
+
+  .is-unit .caption {
+    font-size: 11px;
+  }
+
+  .is-unit .caption.is-stacked .caption-text {
+    font-size: 10px;
   }
 
   .caption strong {

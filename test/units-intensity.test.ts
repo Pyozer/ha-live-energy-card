@@ -3,7 +3,9 @@ import { ECO_FPS, frameDue } from '../src/animator';
 import { flowToggles } from '../src/model';
 import { DEFAULT_TOGGLES, flowVisual, normalizePower, resolveToggles } from '../src/intensity';
 import {
+  energyFactorKwh,
   formatPower,
+  readEnergyKwh,
   readNumber,
   readPercent,
   readPercentAverage,
@@ -38,6 +40,21 @@ describe('units', () => {
     expect(unitFactor(undefined)).toBe(1);
   });
 
+  it('converts energy units to kWh for battery capacity entities', () => {
+    expect(energyFactorKwh('Wh')).toBe(0.001);
+    expect(energyFactorKwh('kWh')).toBe(1);
+    expect(energyFactorKwh('MWh')).toBe(1000);
+    expect(energyFactorKwh('GWh')).toBe(1_000_000);
+    expect(energyFactorKwh(' wh ')).toBe(0.001);
+    expect(energyFactorKwh('kwh')).toBe(1);
+    expect(energyFactorKwh('other')).toBe(1);
+    expect(energyFactorKwh(undefined)).toBe(1);
+    expect(readEnergyKwh(entity('5120', 'Wh'))).toBeCloseTo(5.12);
+    expect(readEnergyKwh(entity('1.92', 'kWh'))).toBeCloseTo(1.92);
+    expect(readEnergyKwh(entity('unavailable', 'kWh'))).toBeNull();
+    expect(readEnergyKwh(undefined)).toBeNull();
+  });
+
   it('falls back gracefully when given an invalid locale', () => {
     const formatted = formatPower(500, { locale: 'not_a_valid_locale!' });
     expect(formatted.unit).toBe('W');
@@ -65,6 +82,20 @@ describe('units', () => {
     expect(readPercent(entity('', '%'))).toBeNull();
     expect(readPercent(entity('120', '%'))).toBe(100);
     expect(readPercentAverage({ 'sensor.x': entity('', '%') }, 'sensor.x')).toBeNull();
+  });
+
+  it('converts energy units to kWh for battery capacity entities', () => {
+    expect(energyFactorKwh('Wh')).toBe(0.001);
+    expect(energyFactorKwh('kWh')).toBe(1);
+    expect(energyFactorKwh('MWh')).toBe(1_000);
+    expect(energyFactorKwh('GWh')).toBe(1_000_000);
+    expect(energyFactorKwh(' wh ')).toBe(0.001);
+    expect(energyFactorKwh('kwh')).toBe(1);
+    expect(energyFactorKwh(undefined)).toBe(1);
+    expect(energyFactorKwh('unknown')).toBe(1);
+    expect(readEnergyKwh(entity('5120', 'Wh'))).toBeCloseTo(5.12);
+    expect(readEnergyKwh(entity('10.24', 'kWh'))).toBeCloseTo(10.24);
+    expect(readEnergyKwh(entity('unavailable', 'kWh'))).toBeNull();
   });
 
   it('inverts the sign', () => {

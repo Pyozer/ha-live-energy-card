@@ -92,6 +92,31 @@ export function readPercentAverage(
   return (values as number[]).reduce((a, b) => a + b, 0) / values.length;
 }
 
+export const ENERGY_UNITS_KWH: Record<string, number> = {
+  Wh: 0.001,
+  kWh: 1,
+  MWh: 1_000,
+  GWh: 1_000_000,
+};
+
+/** Conversion factor to kWh (used for battery capacity entities in Wh, kWh…). */
+export function energyFactorKwh(unit: string | undefined): number {
+  if (!unit) return 1;
+  const trimmed = unit.trim();
+  if (trimmed in ENERGY_UNITS_KWH) return ENERGY_UNITS_KWH[trimmed];
+  const lower = trimmed.toLowerCase();
+  if (lower === 'wh') return 0.001;
+  if (lower === 'kwh') return 1;
+  return 1;
+}
+
+/** Reads an energy entity state and converts it to kWh; `null` when unreadable. */
+export function readEnergyKwh(entity: HassEntity | undefined): number | null {
+  const num = readNumber(entity);
+  if (num === null) return null;
+  return num * energyFactorKwh(entity?.attributes?.unit_of_measurement);
+}
+
 /** Reads a percentage (battery SOC), clamped between 0 and 100. */
 export function readPercent(entity: HassEntity | undefined): number | null {
   const num = readNumber(entity);

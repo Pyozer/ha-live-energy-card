@@ -382,6 +382,40 @@ describe('computeLayout', () => {
       assertNoOverlap(layout);
       expect(layout.devices.groups).toEqual([]);
     });
+
+    it('reserves extra height when a battery bubble displays a two-line stacked caption', () => {
+      const single = computeLayout({ width: 700, solar: true, grid: true, battery: true, devices: [] });
+      const singleStacked = computeLayout({
+        width: 700,
+        solar: true,
+        grid: true,
+        battery: true,
+        devices: [],
+        batteryStackedCaption: true,
+      });
+      expect(singleStacked.height).toBeGreaterThan(single.height);
+      assertNoOverlap(singleStacked);
+
+      const units = computeLayout({
+        width: 500,
+        solar: true,
+        grid: true,
+        battery: true,
+        devices: [],
+        batteryUnits: ['battery:0', 'battery:1', 'battery:2', 'battery:3', 'battery:4', 'battery:5'],
+      });
+      const unitsStacked = computeLayout({
+        width: 500,
+        solar: true,
+        grid: true,
+        battery: true,
+        devices: [],
+        batteryUnits: ['battery:0', 'battery:1', 'battery:2', 'battery:3', 'battery:4', 'battery:5'],
+        batteryStackedCaption: true,
+      });
+      expect(unitsStacked.height).toBeGreaterThan(units.height);
+      assertNoOverlap(unitsStacked);
+    });
   });
 });
 

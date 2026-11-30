@@ -38,6 +38,9 @@ describe('entity kinds', () => {
 
   it('energy, percent, price and carbon kinds', () => {
     expect(entitiesOfKind({ states }, 'energy')).toEqual(['sensor.solar_energy']);
+    expect(matchesKind(ent('sensor.pack_cap', 'Wh', 'energy_storage'), 'energy')).toBe(true);
+    expect(matchesKind(ent('sensor.pack_cap_no_unit', undefined, 'energy_storage'), 'energy')).toBe(true);
+    expect(matchesKind(ent('sensor.pack_cap', undefined, 'energy_storage'), 'energy')).toBe(true);
     expect(entitiesOfKind({ states }, 'percent')).toEqual(['sensor.battery_level']);
     // A monetary value also counts as a price.
     expect(entitiesOfKind({ states }, 'price')).toEqual(['sensor.bill', 'sensor.price']);

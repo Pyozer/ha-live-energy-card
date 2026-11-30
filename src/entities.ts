@@ -33,7 +33,10 @@ const MATCHERS: Record<EntityKind, (s: HassEntity) => boolean> = {
   power: (s) =>
     deviceClassOf(s) === 'power' || deviceClassOf(s) === 'apparent_power' || isPowerUnit(unitOf(s)),
   percent: (s) => deviceClassOf(s) === 'battery' || unitOf(s) === '%',
-  energy: (s) => deviceClassOf(s) === 'energy' || ENERGY_UNITS.includes(unitOf(s)),
+  energy: (s) =>
+    deviceClassOf(s) === 'energy' ||
+    deviceClassOf(s) === 'energy_storage' ||
+    ENERGY_UNITS.includes(unitOf(s)),
   // Electricity price: a currency per kWh (€/kWh, EUR/kWh…) or a monetary value.
   price: (s) =>
     (/\/\s*(k|M)?Wh$/i.test(unitOf(s)) && !/co2/i.test(unitOf(s)) && !isCarbonUnit(unitOf(s))) ||

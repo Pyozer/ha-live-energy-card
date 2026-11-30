@@ -201,6 +201,14 @@ export class LiveEnergyCard extends LitElement {
       smallBubbles: this._config.small_bubbles,
       solarUnits: this._unitIds('solar', visible),
       batteryUnits: this._unitIds('battery', visible),
+      batteryStackedCaption: this._model.nodes.some(
+        (n) =>
+          n.kind === 'battery' &&
+          !n.hub &&
+          visible.has(n.id) &&
+          n.captionLayout === 'stacked' &&
+          !!n.captionText,
+      ),
     });
     this._model.flows = applyUnitPaths(
       applyDeviceTree(this._model, this._layout, this._config),
@@ -418,23 +426,53 @@ export class LiveEnergyCard extends LitElement {
         ${n.secondary ? html`<div class="secondary">${n.secondary}</div>` : nothing}
         <ha-icon class="warn" icon="mdi:alert-circle"></ha-icon>
       </div>
-      ${
-        n.kind === 'battery' && (n.soc !== undefined || n.status)
-          ? html`<div class="caption">
-              ${
-                n.soc !== undefined && n.soc !== null
-                  ? html`<strong>${Math.round(n.soc)} %</strong
-                      >${n.unit ? nothing : html`<span class="dot"></span>`}`
-                  : nothing
-              }
-              ${n.unit ? nothing : html`<span>${n.status}</span>`}
-            </div>`
-          : nothing
-      }
+      ${n.kind === 'battery' ? this._renderBatteryCaption(n) : nothing}
     `;
   }
 
+  private _renderBatteryCaption(n: NodeModel): TemplateResult | typeof nothing {
+    const hasSoc = n.soc !== undefined && n.soc !== null;
+    const text = n.captionText;
+    if (!hasSoc && !text) return nothing;
+    const layout = n.captionLayout ?? 'inline';
+    return html`<div
+      class="caption ${layout === 'stacked' ? 'is-stacked' : ''} ${layout === 'compact' ? 'is-compact' : ''}"
+    >
+      ${hasSoc ? html`<strong>${Math.round(n.soc!)} %</strong>` : nothing}
+      ${hasSoc && text && layout !== 'stacked' ? html`<span class="dot"></span>` : nothing}
+      ${text ? html`<span class="caption-text">${text}</span>` : nothing}
+    </div>`;
+  }
+
   private _renderRing(n: NodeModel): TemplateResult | typeof nothing {
+    if (n.kind === 'battery' && n.ringArcs !== undefined) {
+      const hasZones = n.ringArcs.some((a) => a.kind === 'min-zone' || a.kind === 'max-zone');
+      return html`<svg class="ring ${hasZones ? 'has-zones' : ''}" viewBox="0 0 100 100">
+        <circle class="ring-track" cx="50" cy="50" r="47" stroke-width="2.6"></circle>
+        ${n.ringArcs.map((arc) => {
+          const stroke =
+            arc.kind === 'min-zone'
+              ? 'var(--lec-ring-min)'
+              : arc.kind === 'max-zone'
+                ? 'var(--lec-ring-max)'
+                : arc.kind === 'low'
+                  ? 'var(--lec-alert)'
+                  : arc.kind === 'overflow'
+                    ? 'var(--lec-ring-max-fill)'
+                    : n.color;
+          return svg`<circle
+            cx="50"
+            cy="50"
+            r="47"
+            stroke-width="2.6"
+            pathLength="100"
+            stroke=${stroke}
+            stroke-dasharray="${arc.length} ${100 - arc.length}"
+            stroke-dashoffset=${-arc.start}
+          ></circle>`;
+        })}
+      </svg>`;
+    }
     const fill = ringValue(n);
     if (fill !== undefined) {
       const level = fill ?? 0;

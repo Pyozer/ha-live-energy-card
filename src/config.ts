@@ -1,6 +1,8 @@
 import { localize } from './localize/localize';
 import { batteryUnits, solarUnits } from './source-units';
 import type {
+  BatteryCaptionLayout,
+  BatteryCaptionMode,
   BatteryUnitConfig,
   DeviceConfig,
   EntityRef,
@@ -11,6 +13,8 @@ import type {
 import { entityIds } from './units';
 
 export const LINE_STYLES: LineStyle[] = ['rounded', 'square', 'curved', 'straight'];
+export const BATTERY_CAPTION_MODES: BatteryCaptionMode[] = ['eta', 'state', 'none'];
+export const BATTERY_CAPTION_LAYOUTS: BatteryCaptionLayout[] = ['inline', 'stacked', 'compact'];
 
 const NUMERIC_FIELDS = [
   'min_power',
@@ -32,7 +36,11 @@ const MOVED_TO_UNITS = {
     'charge_entity',
     'discharge_entity',
     'capacity',
+    'capacity_entity',
     'min_soc',
+    'min_soc_entity',
+    'max_soc',
+    'max_soc_entity',
   ],
 } as const;
 
@@ -142,15 +150,40 @@ export function validateConfig(input: unknown): LiveEnergyCardConfig {
       if ((node as Record<string, unknown>)[field] !== undefined)
         throw new Error(localize(l, 'error.moved_to_units', { node: section, field }));
     }
+    if (section === 'battery') {
+      const bat = { ...node } as Record<string, unknown>;
+      if (
+        bat.caption_mode !== undefined &&
+        !BATTERY_CAPTION_MODES.includes(bat.caption_mode as BatteryCaptionMode)
+      )
+        delete bat.caption_mode;
+      if (
+        bat.caption_layout !== undefined &&
+        !BATTERY_CAPTION_LAYOUTS.includes(bat.caption_layout as BatteryCaptionLayout)
+      )
+        delete bat.caption_layout;
+      (config as Record<string, unknown>)[section] = bat;
+    }
     if (node.units === undefined) continue;
     if (!Array.isArray(node.units)) throw new Error(localize(l, 'error.invalid_units', { field: section }));
-    const numeric = section === 'battery' ? ['capacity', 'min_soc'] : ['max_power'];
+    const numeric = section === 'battery' ? ['capacity', 'min_soc', 'max_soc'] : ['max_power'];
     (config as Record<string, unknown>)[section] = {
-      ...node,
+      ...(config[section] as object),
       units: entries<object>(node.units).map((u) => {
         const unit = withNumbers(renamed(u, RENAMED_UNIT_OPTIONS[section]), numeric, l);
-        // A reserve is a percentage of the charge.
+        // Reserve and maximum charge limit are percentages of the charge.
         if (typeof unit.min_soc === 'number') unit.min_soc = clamp(unit.min_soc, 0, 100);
+        if (typeof unit.max_soc === 'number') unit.max_soc = clamp(unit.max_soc, 0, 100);
+        if (
+          unit.caption_mode !== undefined &&
+          !BATTERY_CAPTION_MODES.includes(unit.caption_mode as BatteryCaptionMode)
+        )
+          delete unit.caption_mode;
+        if (
+          unit.caption_layout !== undefined &&
+          !BATTERY_CAPTION_LAYOUTS.includes(unit.caption_layout as BatteryCaptionLayout)
+        )
+          delete unit.caption_layout;
         return unit;
       }),
     };
@@ -205,6 +238,9 @@ export function watchedEntities(config: LiveEnergyCardConfig): string[] {
     add((unit as BatteryUnitConfig).discharge_entity);
     add((unit as BatteryUnitConfig).grid_charge_entity);
     add((unit as BatteryUnitConfig).soc_entity);
+    add((unit as BatteryUnitConfig).capacity_entity);
+    add((unit as BatteryUnitConfig).min_soc_entity);
+    add((unit as BatteryUnitConfig).max_soc_entity);
     add((unit as SolarUnitConfig).max_power_entity);
   }
   add(config.solar?.secondary_entity);

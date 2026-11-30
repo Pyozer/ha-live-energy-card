@@ -402,3 +402,128 @@ describe('ratios', () => {
     ).not.toBeNull();
   });
 });
+
+describe('battery capacity/limits entities, captions and ring arcs', () => {
+  const batNode = (battery: NonNullable<LiveEnergyCardConfig['battery']>, ...states: HassEntity[]) =>
+    buildModel(cfg({ battery }), hassWith(...states)).nodes;
+
+  it('reads capacity (Wh/kWh), min_soc and max_soc from entities with fixed fallback', () => {
+    const config: NonNullable<LiveEnergyCardConfig['battery']> = {
+      units: [
+        {
+          entity: 'sensor.b',
+          soc_entity: 'sensor.soc',
+          capacity: 10,
+          capacity_entity: 'sensor.cap',
+          min_soc: 15,
+          min_soc_entity: 'sensor.min',
+          max_soc: 95,
+          max_soc_entity: 'sensor.max',
+        },
+      ],
+    };
+    // Entity in Wh (5120 Wh = 5.12 kWh), charging 1024 W from 50 % to 90 % -> 2 h.
+    const live = batNode(
+      config,
+      state('sensor.b', -1024),
+      state('sensor.soc', 50, '%'),
+      state('sensor.cap', 5120, 'Wh'),
+      state('sensor.min', 10, '%'),
+      state('sensor.max', 90, '%'),
+    ).find((n) => n.id === 'battery')!;
+    expect(live.status).toBe('Full in 2 h');
+    expect(live.captionText).toBe('Full in 2 h');
+    expect(live.captionLayout).toBe('inline');
+    expect(live.ringArcs).toEqual([
+      { start: 0, length: 10, kind: 'min-zone' },
+      { start: 90, length: 10, kind: 'max-zone' },
+      { start: 10, length: 40, kind: 'charge' },
+    ]);
+
+    // When entities are unavailable, falls back to fixed capacity (10 kWh), min_soc (15 %), max_soc (95 %).
+    const fallback = batNode(
+      config,
+      state('sensor.b', -1500),
+      state('sensor.soc', 50, '%'),
+      state('sensor.cap', 'unavailable', 'kWh'),
+      state('sensor.min', 'unknown', '%'),
+      state('sensor.max', 'unavailable', '%'),
+    ).find((n) => n.id === 'battery')!;
+    // 45 % of 10 kWh = 4.5 kWh at 1.5 kW = 3 h.
+    expect(fallback.status).toBe('Full in 3 h');
+    expect(fallback.ringArcs).toEqual([
+      { start: 0, length: 15, kind: 'min-zone' },
+      { start: 95, length: 5, kind: 'max-zone' },
+      { start: 15, length: 35, kind: 'charge' },
+    ]);
+  });
+
+  it('supports eta, state, and none caption modes and inline, stacked, and compact layouts on both single and separate bubbles', () => {
+    const unit = { entity: 'sensor.b', soc_entity: 'sensor.soc', capacity: 10, min_soc: 10, max_soc: 90 };
+    const charging = [state('sensor.b', -2000), state('sensor.soc', 50, '%')];
+    const discharging = [state('sensor.b', 2000), state('sensor.soc', 50, '%')];
+    const idle = [state('sensor.b', 0), state('sensor.soc', 50, '%')];
+
+    // Single bubble defaults: inline + eta.
+    expect(batNode({ units: [unit] }, ...charging).find((n) => n.id === 'battery')).toMatchObject({
+      captionText: 'Full in 2 h',
+      captionLayout: 'inline',
+    });
+    expect(batNode({ units: [unit] }, ...idle).find((n) => n.id === 'battery')).toMatchObject({
+      captionText: 'Idle',
+      captionLayout: 'inline',
+    });
+
+    // Separate unit defaults: stacked + eta (shows ETA when active, omits line 2 when idle).
+    expect(
+      batNode({ separate: true, units: [unit] }, ...charging).find((n) => n.id === 'battery:0'),
+    ).toMatchObject({
+      captionText: 'Full in 2 h',
+      captionLayout: 'stacked',
+    });
+    expect(
+      batNode({ separate: true, units: [unit] }, ...idle).find((n) => n.id === 'battery:0'),
+    ).toMatchObject({
+      captionText: undefined,
+      captionLayout: 'stacked',
+    });
+
+    // Compact layout: ↑ / ↓ arrows with duration.
+    expect(
+      batNode({ caption_layout: 'compact', units: [unit] }, ...charging).find((n) => n.id === 'battery'),
+    ).toMatchObject({ captionText: '↑ 2 h', captionLayout: 'compact' });
+    expect(
+      batNode({ separate: true, units: [{ ...unit, caption_layout: 'compact' }] }, ...discharging).find(
+        (n) => n.id === 'battery:0',
+      ),
+    ).toMatchObject({ captionText: '↓ 2 h', captionLayout: 'compact' });
+    // Compact without ETA while active falls back to state, while idle is omitted.
+    expect(
+      batNode(
+        { caption_layout: 'compact', units: [{ entity: 'sensor.b', soc_entity: 'sensor.soc' }] },
+        ...charging,
+      ).find((n) => n.id === 'battery')?.captionText,
+    ).toBe('Charging');
+    expect(
+      batNode({ caption_layout: 'compact', units: [unit] }, ...idle).find((n) => n.id === 'battery')
+        ?.captionText,
+    ).toBeUndefined();
+
+    // State-only mode hides ETA even with capacity configured.
+    expect(
+      batNode({ caption_mode: 'state', units: [unit] }, ...charging).find((n) => n.id === 'battery')
+        ?.captionText,
+    ).toBe('Charging');
+    expect(
+      batNode({ separate: true, units: [{ ...unit, caption_mode: 'state' }] }, ...idle).find(
+        (n) => n.id === 'battery:0',
+      )?.captionText,
+    ).toBe('Idle');
+
+    // None mode hides status text completely (percentage only).
+    expect(
+      batNode({ caption_mode: 'none', units: [unit] }, ...charging).find((n) => n.id === 'battery')
+        ?.captionText,
+    ).toBeUndefined();
+  });
+});

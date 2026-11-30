@@ -87,8 +87,22 @@ export interface GridConfig extends BaseNodeConfig {
   max_import?: number;
 }
 
+/** What the battery caption shows next to / under the charge percentage. */
+export type BatteryCaptionMode = 'eta' | 'state' | 'none';
+/** How the battery caption is laid out under the bubble. */
+export type BatteryCaptionLayout = 'inline' | 'stacked' | 'compact';
+
+/** Battery-specific bubble options: set on the node for a single bubble, or on each unit when `separate`. */
+export interface BatteryBubbleConfig extends BubbleConfig {
+  charge_color?: string;
+  /** Whether to show the remaining time (`eta`), only the state (`state`), or only the percentage (`none`). */
+  caption_mode?: BatteryCaptionMode;
+  /** Caption arrangement: one line (`inline`), two lines (`stacked`), or compact (`compact`). */
+  caption_layout?: BatteryCaptionLayout;
+}
+
 /** One unit of the battery source (a battery pack): like a solar unit, with a charge level. */
-export interface BatteryUnitConfig extends BubbleConfig {
+export interface BatteryUnitConfig extends BatteryBubbleConfig {
   /** Signed power (positive = discharge), or `charge_entity` and `discharge_entity`. */
   entity?: string;
   charge_entity?: string;
@@ -104,17 +118,23 @@ export interface BatteryUnitConfig extends BubbleConfig {
   soc_entity?: string;
   /** Cumulative energy counter in kWh (today's energy of the unit). */
   energy_entity?: string;
-  charge_color?: string;
-  /** Usable capacity in kWh: with `soc_entity`, shows the time to full or to the reserve. */
+  /** Usable capacity in kWh (up to 2 decimals): with `soc_entity`, shows the time to full or to the reserve. */
   capacity?: number;
-  /** Reserve kept by the battery (%), the discharge estimate stops there. */
+  /** Entity reporting the usable capacity (Wh, kWh…): used while readable and positive. */
+  capacity_entity?: string;
+  /** Reserve kept by the battery (%), the discharge estimate stops there and the ring marks the zone. */
   min_soc?: number;
+  /** Entity reporting the minimum reserve (%): used while readable. */
+  min_soc_entity?: string;
+  /** Maximum charge limit (%), the charge estimate stops there and the ring marks the blocked zone. */
+  max_soc?: number;
+  /** Entity reporting the maximum charge limit (%): used while readable. */
+  max_soc_entity?: string;
 }
 
 /** The battery source: one or several units, like the solar source. */
-export interface BatteryConfig extends BubbleConfig {
+export interface BatteryConfig extends BatteryBubbleConfig {
   separate?: boolean;
-  charge_color?: string;
   units?: BatteryUnitConfig[];
 }
 

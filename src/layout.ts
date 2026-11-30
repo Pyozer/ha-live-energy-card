@@ -52,6 +52,8 @@ export interface LayoutInput {
    */
   solarUnits?: string[];
   batteryUnits?: string[];
+  /** At least one visible battery bubble shows a two-line caption (needs extra room below it). */
+  batteryStackedCaption?: boolean;
 }
 
 /** Size of the rect of a hub: a point, where the flows of the units meet. */
@@ -126,8 +128,9 @@ const COMPACT_COLUMN_SPACING = [1.2, 1.7] as const;
 /** Small bubbles: the nodes stop growing at this diameter (default 92), the stacked device pills shrink. */
 const SMALL_BUBBLE_SIZE = 74;
 
-/** Room a battery caption (charge level) takes under a circle of diameter `size`. */
-const captionHeight = (size: number): number => clamp(size * 0.28, 18, 24);
+/** Room a battery caption (charge level, optional second line) takes under a circle of diameter `size`. */
+const captionHeight = (size: number, stacked = false): number =>
+  stacked ? clamp(size * 0.44, 30, 38) : clamp(size * 0.28, 18, 24);
 
 function diagramMetrics(input: LayoutInput, areaW: number): DiagramMetrics {
   const middle = input.solar || input.battery;
@@ -156,8 +159,10 @@ function diagramMetrics(input: LayoutInput, areaW: number): DiagramMetrics {
     above: input.solar ? (solar ? V + feederLength(solar.size) + blockHeight(solar) : D / 2 + V) : Dh / 2,
     below: input.battery
       ? battery
-        ? V + feederLength(battery.size) + blockHeight(battery, captionHeight(battery.size))
-        : V + D / 2 + captionHeight(D)
+        ? V +
+          feederLength(battery.size) +
+          blockHeight(battery, captionHeight(battery.size, input.batteryStackedCaption))
+        : V + D / 2 + captionHeight(D, input.batteryStackedCaption)
       : Dh / 2,
     pillH,
     pillGap: clamp(pillH * 0.22, 6, 10),
@@ -336,7 +341,10 @@ function placeSources(
     nodes[group] = { x: colX, y, w: HUB_SIZE, h: HUB_SIZE };
     const feeder = feederLength(plan.size);
     // Under a battery, each row also holds the caption of its units.
-    const row = plan.size + (group === 'battery' ? captionHeight(plan.size) : 0) + UNIT_ROW_GAP;
+    const row =
+      plan.size +
+      (group === 'battery' ? captionHeight(plan.size, input.batteryStackedCaption) : 0) +
+      UNIT_ROW_GAP;
     const center = clamp(colX, offsetX + plan.width / 2, offsetX + m.width - plan.width / 2);
     unitOffsets(plan, side < 0).forEach(({ x, row: r }, i) => {
       nodes[ids[i]] = {
