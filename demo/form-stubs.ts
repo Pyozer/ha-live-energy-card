@@ -153,6 +153,9 @@ class StubForm extends LitElement {
         return html`<input
           type="number"
           .value=${value === undefined || value === null ? '' : String(value)}
+          min=${options.min !== undefined ? String(options.min) : ''}
+          max=${options.max !== undefined ? String(options.max) : ''}
+          step=${options.step !== undefined ? String(options.step) : 'any'}
           placeholder=${String(options.unit_of_measurement ?? '')}
           @change=${(ev: Event) => set(text(ev) === '' ? undefined : Number(text(ev)))}
         />`;

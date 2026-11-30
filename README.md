@@ -259,7 +259,7 @@ other loses nothing.
 | On the unit | On the node (single bubble), or on each unit (`separate`) |
 | --- | --- |
 | `entity`, `invert`, `energy_entity`, solar: `max_power`, `max_power_entity` | `name`, `icon`, `color`, `hide_when_zero`, `secondary_entity`, `animation`, `action_entity`, `tap_action`, `hold_action`, `double_tap_action` |
-| battery: `charge_entity`, `discharge_entity`, `grid_charge_entity`, `soc_entity`, `capacity`, `min_soc` | battery: `charge_color` |
+| battery: `charge_entity`, `discharge_entity`, `grid_charge_entity`, `soc_entity`, `capacity`, `capacity_entity`, `min_soc`, `min_soc_entity`, `max_soc`, `max_soc_entity` | battery: `charge_color`, `caption_mode`, `caption_layout` |
 
 - A unit's `entity` is a single entity: one sensor per unit. A battery unit has a signed `entity`
   (positive = discharge) or a `charge_entity` and a `discharge_entity`.
@@ -430,11 +430,20 @@ Specific options:
 - `solar` and `battery`: `separate` and `units`, see
   [Several inverters and batteries](#several-inverters-and-batteries). On a battery unit:
   `charge_entity` / `discharge_entity` (alternative to a signed `entity`), `soc_entity` (charge level
-  in %), `charge_color`, `capacity` (usable capacity in kWh) and `min_soc` (reserve in %, from 0 to 100, default 0):
-  with a charge level and a capacity, the caption shows the time to full or down to the reserve at
-  the current power (*Full in 2 h 05*), up to 48 h. With a reserve, the ring turns red once the
-  charge is at or under it (for a single bubble, when every unit has a level and a capacity, like
-  the estimate).
+  in %), `capacity` (usable capacity in kWh, up to 2 decimals) or `capacity_entity` (entity in Wh,
+  kWh…), `min_soc` (minimum reserve in %, 0–100) or `min_soc_entity`, and `max_soc` (maximum charge
+  limit in %, 0–100) or `max_soc_entity`. With a charge level and a capacity, the caption shows the
+  time to full (up to `max_soc`, default 100 %) or down to the reserve (`min_soc`, default 0 %) at
+  the current power (*Full in 2 h 05*), up to 48 h. Configured `min_soc` and `max_soc` zones are
+  shown directly on the battery ring in distinct colors (`--lec-ring-min`, `--lec-ring-max`), while
+  gracefully handling charge levels dipping below `min_soc` (alert color) or exceeding `max_soc`
+  (`--lec-ring-max-fill`), clamped within 0–100 %. On the battery bubble (single node or each unit
+  when `separate`): `charge_color`, `caption_mode` (`eta` default: remaining time and state; `state`:
+  state only without remaining time; `none`: percentage only), and `caption_layout` (`inline`: single
+  line, default for a single bubble; `stacked`: two lines, default for separate bubbles; `compact`:
+  `72 % · ↑ 1 h 30`). In the visual editor, every value/entity setting (solar & device `max_power`,
+  battery `capacity`, `min_soc`, `max_soc`) uses a uniform mode selector (*None* / *Fixed value* /
+  *Entity*) showing only the chosen field.
 - A device, a group member or a solar / battery unit may be written as a **bare entity id**
   (`- sensor.fridge_power`), which stands for `- entity: sensor.fridge_power`. Empty rows are ignored.
 - `home`: `entity` is optional. Without it, consumption is computed from the sources.
@@ -561,8 +570,8 @@ number format.
 ### Colors
 
 Default colors are the iOS system colors, with their dark variants. Themes can override them with
-the `--lec-solar`, `--lec-grid`, `--lec-export`, `--lec-battery`, `--lec-home`, `--lec-device` and `--lec-alert`
-variables.
+the `--lec-solar`, `--lec-grid`, `--lec-export`, `--lec-battery`, `--lec-home`, `--lec-device`,
+`--lec-alert`, `--lec-ring-min`, `--lec-ring-max` and `--lec-ring-max-fill` variables.
 
 ## Flow computation
 

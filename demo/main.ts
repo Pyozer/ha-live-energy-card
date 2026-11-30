@@ -103,7 +103,9 @@ const DEFAULT_CONFIG: LiveEnergyCardConfig = {
   max_power: 4000,
   solar: { secondary_entity: ENT.solarDay, units: [{ entity: ENT.solar }] },
   grid: { entity: ENT.grid, energy_entity: 'sensor.grid_energy' },
-  battery: { units: [{ entity: ENT.battery, soc_entity: ENT.soc, capacity: 10, min_soc: 10 }] },
+  battery: {
+    units: [{ entity: ENT.battery, soc_entity: ENT.soc, capacity: 10.24, min_soc: 10, max_soc: 90 }],
+  },
   devices: [
     ...DEVICES.filter((_, i) => !IT_GROUP.includes(i)).map((d) => ({
       entity: d.entity,
@@ -191,6 +193,22 @@ function buildHass(): HomeAssistant {
     [ENT.grid]: entity(ENT.grid, grid, 'W', 'Grid power'),
     [ENT.battery]: entity(ENT.battery, state.battery, 'W', 'Battery power'),
     [ENT.soc]: entity(ENT.soc, state.soc, '%', 'Battery level'),
+    'sensor.battery_capacity': entity(
+      'sensor.battery_capacity',
+      10.24,
+      'kWh',
+      'Battery capacity',
+      'energy_storage',
+    ),
+    'sensor.battery_capacity_wh': entity(
+      'sensor.battery_capacity_wh',
+      5120,
+      'Wh',
+      'Battery pack capacity (Wh)',
+      'energy_storage',
+    ),
+    'number.battery_min_soc': entity('number.battery_min_soc', 10, '%', 'Battery minimum reserve'),
+    'number.battery_max_soc': entity('number.battery_max_soc', 90, '%', 'Battery maximum charge'),
     // What a hybrid battery draws from the grid: the solar charges it first, the grid does the rest.
     [ENT.batteryGridCharge]: entity(
       ENT.batteryGridCharge,
@@ -686,12 +704,13 @@ function withBatteryUnits(
   delete node.separate;
   const units = Array.from({ length: count }, (_, i) =>
     count === 1
-      ? { entity: ENT.battery, soc_entity: ENT.soc, capacity: 10, min_soc: 10 }
+      ? { entity: ENT.battery, soc_entity: ENT.soc, capacity: 10.24, min_soc: 10, max_soc: 90 }
       : {
           entity: batteryUnitId(i),
           soc_entity: batteryUnitSoc(i),
-          capacity: 5,
+          capacity: 5.12,
           min_soc: 10,
+          max_soc: 90,
           name: BATTERY_UNITS[i],
         },
   );
@@ -738,6 +757,60 @@ unitsSelect(
     c.battery = withBatteryUnits(c.battery, count, separate);
   },
 );
+
+const captionModeSelect = document.createElement('label');
+captionModeSelect.className = 'chip';
+captionModeSelect.innerHTML = `Battery ETA <select>
+  <option value="eta">ETA & state</option><option value="state">state only</option><option value="none">% only</option>
+</select>`;
+const captionModeInput = captionModeSelect.querySelector('select')!;
+captionModeInput.value = config.battery?.caption_mode ?? 'eta';
+captionModeInput.addEventListener('change', () =>
+  withConfig((c) => {
+    if (!c.battery) return;
+    const mode = captionModeInput.value as NonNullable<LiveEnergyCardConfig['battery']>['caption_mode'];
+    if (c.battery.separate) {
+      c.battery.units = (c.battery.units ?? []).map((u) => {
+        const next = { ...u };
+        if (mode === 'eta') delete next.caption_mode;
+        else next.caption_mode = mode;
+        return next;
+      });
+    } else if (mode === 'eta') {
+      delete c.battery.caption_mode;
+    } else {
+      c.battery.caption_mode = mode;
+    }
+  }),
+);
+display.appendChild(captionModeSelect);
+
+const captionLayoutSelect = document.createElement('label');
+captionLayoutSelect.className = 'chip';
+captionLayoutSelect.innerHTML = `ETA layout <select>
+  <option value="default">auto</option><option value="inline">1 line</option><option value="stacked">2 lines</option><option value="compact">compact</option>
+</select>`;
+const captionLayoutInput = captionLayoutSelect.querySelector('select')!;
+captionLayoutInput.value = 'default';
+captionLayoutInput.addEventListener('change', () =>
+  withConfig((c) => {
+    if (!c.battery) return;
+    const val = captionLayoutInput.value;
+    if (c.battery.separate) {
+      c.battery.units = (c.battery.units ?? []).map((u) => {
+        const next = { ...u };
+        if (val === 'default') delete next.caption_layout;
+        else next.caption_layout = val as NonNullable<LiveEnergyCardConfig['battery']>['caption_layout'];
+        return next;
+      });
+    } else if (val === 'default') {
+      delete c.battery.caption_layout;
+    } else {
+      c.battery.caption_layout = val as NonNullable<LiveEnergyCardConfig['battery']>['caption_layout'];
+    }
+  }),
+);
+display.appendChild(captionLayoutSelect);
 
 const layoutSelect = document.createElement('label');
 layoutSelect.className = 'chip';
