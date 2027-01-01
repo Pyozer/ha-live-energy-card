@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { resolveColor } from '../src/colors';
-import { actionsFor, batteryIcon, cleanName, formatSecondary } from '../src/model/format';
+import { actionsFor, batteryIcon, cleanName, formatSecondary, moreInfoActions } from '../src/model/format';
 import type { HassEntity, HomeAssistant } from '../src/types';
 
 describe('resolveColor', () => {
@@ -111,5 +111,16 @@ describe('actionsFor', () => {
       entity: 'sensor.grid_fast',
       tap_action: { action: 'more-info' },
     });
+  });
+});
+
+describe('moreInfoActions', () => {
+  it('returns a more-info tap action when an entity is provided, undefined otherwise', () => {
+    expect(moreInfoActions('sensor.soc')).toEqual({
+      entity: 'sensor.soc',
+      tap_action: { action: 'more-info' },
+    });
+    expect(moreInfoActions(undefined)).toBeUndefined();
+    expect(moreInfoActions('')).toBeUndefined();
   });
 });

@@ -122,6 +122,7 @@ export const cardStyles = css`
     width: 100%;
     height: 100%;
     color: var(--lec-text);
+    outline: none;
     transition:
       opacity 0.45s var(--lec-ease),
       transform 0.45s var(--lec-ease),
@@ -141,25 +142,25 @@ export const cardStyles = css`
     transform: scale(0.9);
   }
 
-  .node.interactive {
+  .node.interactive .node-inner {
     cursor: pointer;
   }
 
-  .node.interactive:active .node-inner {
+  .node.interactive .node-inner:active {
     transform: scale(0.96);
   }
 
   @media (hover: hover) {
-    .node.interactive:hover .node-inner {
+    .node.interactive .node-inner:hover {
       background-color: color-mix(in srgb, var(--lec-text) 7%, var(--lec-surface));
     }
   }
 
-  .node:focus-visible {
+  .node:focus-within {
     z-index: 1;
   }
 
-  .node:focus-visible .node-inner {
+  .node-inner:focus-visible {
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--lec-grid) 45%, transparent);
   }
 
@@ -338,6 +339,38 @@ export const cardStyles = css`
     font-weight: 600;
   }
 
+  .caption-soc {
+    appearance: none;
+    background: none;
+    border: none;
+    font-family: inherit;
+    font-size: inherit;
+    line-height: inherit;
+    font-variant-numeric: inherit;
+    color: var(--lec-text);
+    font-weight: 600;
+    cursor: pointer;
+    border-radius: 6px;
+    margin: -2px -4px;
+    padding: 2px 4px;
+    transition: background-color 0.2s ease;
+  }
+
+  .caption-soc:active {
+    background-color: color-mix(in srgb, var(--lec-text) 10%, transparent);
+  }
+
+  @media (hover: hover) {
+    .caption-soc:hover {
+      background-color: color-mix(in srgb, var(--lec-text) 7%, transparent);
+    }
+  }
+
+  .caption-soc:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--lec-grid) 45%, transparent);
+  }
+
   .caption .dot {
     width: 3px;
     height: 3px;
@@ -451,12 +484,12 @@ export const cardStyles = css`
   }
 
   @media (hover: hover) {
-    .pill.is-open.interactive:hover .node-inner {
+    .pill.is-open.interactive .node-inner:hover {
       background-color: color-mix(in srgb, var(--c) 6%, var(--lec-fill-strong));
     }
   }
 
-  .pill.is-open.interactive:active .node-inner {
+  .pill.is-open.interactive .node-inner:active {
     transform: none;
     background-color: color-mix(in srgb, var(--c) 8%, var(--lec-fill-strong));
   }
@@ -524,12 +557,12 @@ export const cardStyles = css`
   }
 
   @media (hover: hover) {
-    .pill.is-member.interactive:hover .node-inner {
+    .pill.is-member.interactive .node-inner:hover {
       background-color: color-mix(in srgb, var(--lec-text) 5%, transparent);
     }
   }
 
-  .pill.is-member.interactive:active .node-inner {
+  .pill.is-member.interactive .node-inner:active {
     transform: none;
     background-color: color-mix(in srgb, var(--lec-text) 9%, transparent);
   }

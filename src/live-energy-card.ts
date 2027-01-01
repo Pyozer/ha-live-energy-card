@@ -1,6 +1,6 @@
 import { LitElement, html, nothing, svg, type PropertyValues, type TemplateResult } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
-import { actionHandlers, isInteractive } from './actions';
+import { actionHandlers, isInteractive, runAction } from './actions';
 import { ECO_FPS, FlowAnimator } from './animator';
 import { DEFAULT_COLORS } from './colors';
 import { formatCarbonRate, formatMoney, formatMoneyRate, statActions, type StatKey } from './cost';
@@ -391,20 +391,25 @@ export class LiveEnergyCard extends LitElement {
         class=${classes}
         data-node=${n.id}
         style="--c: ${n.color}"
-        role=${interactive ? 'button' : 'group'}
-        tabindex=${interactive && n.visible ? 0 : -1}
-        aria-label=${label}
         aria-hidden=${n.visible ? 'false' : 'true'}
-        aria-expanded=${n.group ? String(n.group.expanded) : nothing}
-        title=${n.status ? `${n.name} · ${n.status}` : n.name}
-        @pointerdown=${h.pointerdown}
-        @pointermove=${h.pointermove}
-        @pointercancel=${h.pointercancel}
-        @pointerleave=${h.pointerleave}
-        @click=${h.click}
-        @keydown=${h.keydown}
       >
-        ${shape === 'pill' ? this._renderPill(n) : this._renderCircle(n)}
+        <div
+          class="node-inner"
+          role=${interactive ? 'button' : 'group'}
+          tabindex=${interactive && n.visible ? 0 : -1}
+          aria-label=${label}
+          aria-expanded=${n.group ? String(n.group.expanded) : nothing}
+          title=${n.status ? `${n.name} · ${n.status}` : n.name}
+          @pointerdown=${h.pointerdown}
+          @pointermove=${h.pointermove}
+          @pointercancel=${h.pointercancel}
+          @pointerleave=${h.pointerleave}
+          @click=${h.click}
+          @keydown=${h.keydown}
+        >
+          ${shape === 'pill' ? this._renderPillContent(n) : this._renderCircleContent(n)}
+        </div>
+        ${n.kind === 'battery' ? this._renderBatteryCaption(n) : nothing}
       </div>
     `;
   }
@@ -416,17 +421,14 @@ export class LiveEnergyCard extends LitElement {
     </div>`;
   }
 
-  private _renderCircle(n: NodeModel): TemplateResult {
+  private _renderCircleContent(n: NodeModel): TemplateResult {
     return html`
-      <div class="node-inner">
-        ${this._renderRing(n)}
-        <ha-icon .icon=${n.icon}></ha-icon>
-        ${this._renderValue(n)}
-        <div class="name">${n.name}</div>
-        ${n.secondary ? html`<div class="secondary">${n.secondary}</div>` : nothing}
-        <ha-icon class="warn" icon="mdi:alert-circle"></ha-icon>
-      </div>
-      ${n.kind === 'battery' ? this._renderBatteryCaption(n) : nothing}
+      ${this._renderRing(n)}
+      <ha-icon .icon=${n.icon}></ha-icon>
+      ${this._renderValue(n)}
+      <div class="name">${n.name}</div>
+      ${n.secondary ? html`<div class="secondary">${n.secondary}</div>` : nothing}
+      <ha-icon class="warn" icon="mdi:alert-circle"></ha-icon>
     `;
   }
 
@@ -438,10 +440,32 @@ export class LiveEnergyCard extends LitElement {
     return html`<div
       class="caption ${layout === 'stacked' ? 'is-stacked' : ''} ${layout === 'compact' ? 'is-compact' : ''}"
     >
-      ${hasSoc ? html`<strong>${Math.round(n.soc!)} %</strong>` : nothing}
+      ${hasSoc ? this._renderBatterySoc(n) : nothing}
       ${hasSoc && text && layout !== 'stacked' ? html`<span class="dot"></span>` : nothing}
       ${text ? html`<span class="caption-text">${text}</span>` : nothing}
     </div>`;
+  }
+
+  private _renderBatterySoc(n: NodeModel): TemplateResult {
+    const pct = `${Math.round(n.soc!)} %`;
+    const actions = n.socActions;
+    if (!actions || !isInteractive(actions)) return html`<strong>${pct}</strong>`;
+    const socName =
+      (actions.entity && this.hass?.states[actions.entity]?.attributes.friendly_name) ||
+      localize(this._labelLang, 'state.soc');
+    return html`<button
+      type="button"
+      class="caption-soc"
+      tabindex=${n.visible ? 0 : -1}
+      aria-label="${socName} : ${pct}"
+      title=${socName}
+      @click=${(ev: MouseEvent) => {
+        ev.stopPropagation();
+        runAction(this, actions, 'tap');
+      }}
+    >
+      ${pct}
+    </button>`;
   }
 
   private _renderRing(n: NodeModel): TemplateResult | typeof nothing {
@@ -508,30 +532,28 @@ export class LiveEnergyCard extends LitElement {
     return nothing;
   }
 
-  private _renderPill(n: NodeModel): TemplateResult {
+  private _renderPillContent(n: NodeModel): TemplateResult {
     return html`
-      <div class="node-inner">
-        <div class="chip"><ha-icon .icon=${n.icon}></ha-icon></div>
-        <div class="text">
-          ${
-            n.group
-              ? html`<div class="name">
-                  <span>${n.name}</span><ha-icon class="chevron" icon="mdi:chevron-down"></ha-icon>
-                </div>`
-              : html`<div class="name">${n.name}</div>`
-          }
-          ${n.secondary ? html`<div class="secondary">${n.secondary}</div>` : nothing}
-        </div>
-        ${this._renderValue(n)}
+      <div class="chip"><ha-icon .icon=${n.icon}></ha-icon></div>
+      <div class="text">
         ${
-          n.powerRatio !== undefined
-            ? html`<div class="gauge">
-                <div class="gauge-fill" style="width: ${(n.powerRatio ?? 0) * 100}%"></div>
+          n.group
+            ? html`<div class="name">
+                <span>${n.name}</span><ha-icon class="chevron" icon="mdi:chevron-down"></ha-icon>
               </div>`
-            : nothing
+            : html`<div class="name">${n.name}</div>`
         }
-        <ha-icon class="warn" icon="mdi:alert-circle"></ha-icon>
+        ${n.secondary ? html`<div class="secondary">${n.secondary}</div>` : nothing}
       </div>
+      ${this._renderValue(n)}
+      ${
+        n.powerRatio !== undefined
+          ? html`<div class="gauge">
+              <div class="gauge-fill" style="width: ${(n.powerRatio ?? 0) * 100}%"></div>
+            </div>`
+          : nothing
+      }
+      <ha-icon class="warn" icon="mdi:alert-circle"></ha-icon>
     `;
   }
 

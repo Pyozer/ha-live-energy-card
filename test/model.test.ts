@@ -526,4 +526,203 @@ describe('battery capacity/limits entities, captions and ring arcs', () => {
         ?.captionText,
     ).toBeUndefined();
   });
+
+  it('exposes socActions for direct soc_entity values and omits it when averaged across units', () => {
+    // Single unit with soc_entity: tapping the % opens soc_entity, while bubble keeps power entity.
+    const single = batNode(
+      { units: [{ entity: 'sensor.b', soc_entity: 'sensor.soc' }] },
+      state('sensor.b', -500),
+      state('sensor.soc', 72, '%'),
+    ).find((n) => n.id === 'battery')!;
+    expect(single.actions).toMatchObject({ entity: 'sensor.b', tap_action: { action: 'more-info' } });
+    expect(single.socActions).toEqual({ entity: 'sensor.soc', tap_action: { action: 'more-info' } });
+
+    // Single unit without soc_entity: no socActions.
+    const withoutSoc = batNode({ units: [{ entity: 'sensor.b' }] }, state('sensor.b', -500)).find(
+      (n) => n.id === 'battery',
+    )!;
+    expect(withoutSoc.socActions).toBeUndefined();
+
+    // Multiple units combined into one bubble with distinct soc_entities: averaged -> no direct entity.
+    const combined = batNode(
+      {
+        units: [
+          { entity: 'sensor.b1', soc_entity: 'sensor.soc1' },
+          { entity: 'sensor.b2', soc_entity: 'sensor.soc2' },
+        ],
+      },
+      state('sensor.b1', -500),
+      state('sensor.b2', -500),
+      state('sensor.soc1', 60, '%'),
+      state('sensor.soc2', 80, '%'),
+    ).find((n) => n.id === 'battery')!;
+    expect(combined.soc).toBe(70);
+    expect(combined.socActions).toBeUndefined();
+
+    // Multiple units combined where only one (or the same shared) soc_entity backs the %: direct entity.
+    const oneSoc = batNode(
+      {
+        units: [{ entity: 'sensor.b1', soc_entity: 'sensor.soc1' }, { entity: 'sensor.b2' }],
+      },
+      state('sensor.b1', -500),
+      state('sensor.b2', -500),
+      state('sensor.soc1', 60, '%'),
+    ).find((n) => n.id === 'battery')!;
+    expect(oneSoc.socActions).toEqual({ entity: 'sensor.soc1', tap_action: { action: 'more-info' } });
+
+    const sharedSoc = batNode(
+      {
+        units: [
+          { entity: 'sensor.b1', soc_entity: 'sensor.bms_soc' },
+          { entity: 'sensor.b2', soc_entity: 'sensor.bms_soc' },
+        ],
+      },
+      state('sensor.b1', -500),
+      state('sensor.b2', -500),
+      state('sensor.bms_soc', 65, '%'),
+    ).find((n) => n.id === 'battery')!;
+    expect(sharedSoc.socActions).toEqual({ entity: 'sensor.bms_soc', tap_action: { action: 'more-info' } });
+
+    // Separate units: each unit with a soc_entity opens its own soc_entity.
+    const separate = batNode(
+      {
+        separate: true,
+        units: [
+          { entity: 'sensor.b1', soc_entity: 'sensor.soc1' },
+          { entity: 'sensor.b2', soc_entity: 'sensor.soc2' },
+          { entity: 'sensor.b3' },
+        ],
+      },
+      state('sensor.b1', -500),
+      state('sensor.b2', -300),
+      state('sensor.b3', -200),
+      state('sensor.soc1', 60, '%'),
+      state('sensor.soc2', 80, '%'),
+    );
+    expect(separate.find((n) => n.id === 'battery:0')?.socActions).toEqual({
+      entity: 'sensor.soc1',
+      tap_action: { action: 'more-info' },
+    });
+    expect(separate.find((n) => n.id === 'battery:1')?.socActions).toEqual({
+      entity: 'sensor.soc2',
+      tap_action: { action: 'more-info' },
+    });
+    expect(separate.find((n) => n.id === 'battery:2')?.socActions).toBeUndefined();
+
+    // Custom bubble action_entity / tap_action does not override socActions.
+    const customBubble = batNode(
+      {
+        action_entity: 'sensor.b_history',
+        tap_action: { action: 'none' },
+        units: [{ entity: 'sensor.b', soc_entity: 'sensor.soc' }],
+      },
+      state('sensor.b', -500),
+      state('sensor.soc', 55, '%'),
+    ).find((n) => n.id === 'battery')!;
+    expect(customBubble.actions).toMatchObject({
+      entity: 'sensor.b_history',
+      tap_action: { action: 'none' },
+    });
+    expect(customBubble.socActions).toEqual({ entity: 'sensor.soc', tap_action: { action: 'more-info' } });
+  });
+
+  it('targets charge_entity when charging and discharge_entity when discharging/idle, unless action_entity is set', () => {
+    const split = { charge_entity: 'sensor.bat_in', discharge_entity: 'sensor.bat_out' };
+    const single = (
+      charge: number,
+      discharge: number,
+      extra: Partial<LiveEnergyCardConfig['battery']> = {},
+    ) =>
+      batNode(
+        { ...extra, units: [split] },
+        state('sensor.bat_in', charge),
+        state('sensor.bat_out', discharge),
+      ).find((n) => n.id === 'battery')!;
+
+    expect(single(800, 0).actions).toMatchObject({
+      entity: 'sensor.bat_in',
+      tap_action: { action: 'more-info' },
+    });
+    expect(single(0, 600).actions).toMatchObject({
+      entity: 'sensor.bat_out',
+      tap_action: { action: 'more-info' },
+    });
+    expect(single(0, 0).actions).toMatchObject({
+      entity: 'sensor.bat_out',
+      tap_action: { action: 'more-info' },
+    });
+    // action_entity overrides both directions.
+    expect(single(800, 0, { action_entity: 'sensor.bat_custom' }).actions.entity).toBe('sensor.bat_custom');
+    expect(single(0, 600, { action_entity: 'sensor.bat_custom' }).actions.entity).toBe('sensor.bat_custom');
+
+    // Falls back to the single configured direction when only one is provided.
+    expect(
+      batNode({ units: [{ charge_entity: 'sensor.bat_in' }] }, state('sensor.bat_in', 0)).find(
+        (n) => n.id === 'battery',
+      )?.actions.entity,
+    ).toBe('sensor.bat_in');
+    expect(
+      batNode({ units: [{ discharge_entity: 'sensor.bat_out' }] }, state('sensor.bat_out', 0)).find(
+        (n) => n.id === 'battery',
+      )?.actions.entity,
+    ).toBe('sensor.bat_out');
+
+    // Separate battery units each follow their own direction, with unit-level action_entity winning.
+    const separate = batNode(
+      {
+        separate: true,
+        units: [
+          { charge_entity: 'sensor.b1_in', discharge_entity: 'sensor.b1_out' },
+          { charge_entity: 'sensor.b2_in', discharge_entity: 'sensor.b2_out' },
+          {
+            charge_entity: 'sensor.b3_in',
+            discharge_entity: 'sensor.b3_out',
+            action_entity: 'sensor.b3_custom',
+          },
+        ],
+      },
+      state('sensor.b1_in', 500),
+      state('sensor.b1_out', 0),
+      state('sensor.b2_in', 0),
+      state('sensor.b2_out', 400),
+      state('sensor.b3_in', 300),
+      state('sensor.b3_out', 0),
+    );
+    expect(separate.find((n) => n.id === 'battery:0')?.actions.entity).toBe('sensor.b1_in');
+    expect(separate.find((n) => n.id === 'battery:1')?.actions.entity).toBe('sensor.b2_out');
+    expect(separate.find((n) => n.id === 'battery:2')?.actions.entity).toBe('sensor.b3_custom');
+  });
+
+  it('targets export_entity on grid when exporting and import_entity when importing/idle, unless action_entity is set', () => {
+    const gridNode = (grid: NonNullable<LiveEnergyCardConfig['grid']>, ...states: HassEntity[]) =>
+      buildModel(cfg({ grid }), hassWith(...states)).nodes.find((n) => n.id === 'grid')!;
+
+    const split = { import_entity: 'sensor.grid_in', export_entity: 'sensor.grid_out' };
+    expect(gridNode(split, state('sensor.grid_in', 0), state('sensor.grid_out', 1200)).actions).toMatchObject(
+      {
+        entity: 'sensor.grid_out',
+        tap_action: { action: 'more-info' },
+      },
+    );
+    expect(gridNode(split, state('sensor.grid_in', 900), state('sensor.grid_out', 0)).actions).toMatchObject({
+      entity: 'sensor.grid_in',
+      tap_action: { action: 'more-info' },
+    });
+    expect(gridNode(split, state('sensor.grid_in', 0), state('sensor.grid_out', 0)).actions).toMatchObject({
+      entity: 'sensor.grid_in',
+      tap_action: { action: 'more-info' },
+    });
+    // action_entity overrides both directions.
+    expect(
+      gridNode(
+        { ...split, action_entity: 'sensor.grid_custom' },
+        state('sensor.grid_in', 0),
+        state('sensor.grid_out', 1200),
+      ).actions.entity,
+    ).toBe('sensor.grid_custom');
+    // Falls back when only export_entity is configured and idle.
+    expect(gridNode({ export_entity: 'sensor.grid_out' }, state('sensor.grid_out', 0)).actions.entity).toBe(
+      'sensor.grid_out',
+    );
+  });
 });

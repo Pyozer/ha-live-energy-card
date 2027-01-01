@@ -23,6 +23,7 @@ export const en = {
     full_in: 'Full in {time}',
     empty_in: 'Empty in {time}',
     max_power_ratio: '{percent} % of maximum power',
+    soc: 'State of charge',
     unavailable: 'Unavailable',
   },
   ratio: {

@@ -43,6 +43,11 @@ export interface NodeModel {
   captionLayout?: BatteryCaptionLayout;
   secondary?: string;
   soc?: number | null;
+  /**
+   * Action for tapping a battery's state-of-charge percentage in its caption: `more-info` of its
+   * `soc_entity` when a single entity backs the displayed value directly (not averaged across units).
+   */
+  socActions?: NodeActions;
   /** Battery ring arcs (charge, optional `min_soc` / `max_soc` blocked zones, low / overflow). */
   ringArcs?: BatteryRingArc[];
   /**

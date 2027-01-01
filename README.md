@@ -421,7 +421,8 @@ Available for `grid`, `home` and each item of `devices` (and for each unit of `s
 Specific options:
 
 - `grid`: `import_entity` / `export_entity` (alternative to a signed entity; both report positive
-  values), `export_energy_entity` (energy counter(s) in kWh of the energy sent to the grid: shown on
+  values — tapping the bubble opens `export_entity` while exporting and `import_entity` otherwise,
+  unless `action_entity` is set), `export_energy_entity` (energy counter(s) in kWh of the energy sent to the grid: shown on
   the bubble next to the energy bought, `↓6.88 ↑0.99 kWh`, and used by the daily cost),
   `export_color`,
   `max_import` (import limit in W, e.g. the subscribed power: a ring around the grid bubble fills as
@@ -429,7 +430,9 @@ Specific options:
   exporting** (a signed entity keeps its sign, an export entity is shown as negative).
 - `solar` and `battery`: `separate` and `units`, see
   [Several inverters and batteries](#several-inverters-and-batteries). On a battery unit:
-  `charge_entity` / `discharge_entity` (alternative to a signed `entity`), `soc_entity` (charge level
+  `charge_entity` / `discharge_entity` (alternative to a signed `entity` — tapping the bubble opens
+  `charge_entity` while charging and `discharge_entity` otherwise, unless `action_entity` is set),
+  `soc_entity` (charge level
   in %), `capacity` (usable capacity in kWh, up to 2 decimals) or `capacity_entity` (entity in Wh,
   kWh…), `min_soc` (minimum reserve in %, 0–100) or `min_soc_entity`, and `max_soc` (maximum charge
   limit in %, 0–100) or `max_soc_entity`. With a charge level and a capacity, the caption shows the
@@ -441,7 +444,9 @@ Specific options:
   when `separate`): `charge_color`, `caption_mode` (`eta` default: remaining time and state; `state`:
   state only without remaining time; `none`: percentage only), and `caption_layout` (`inline`: single
   line, default for a single bubble; `stacked`: two lines, default for separate bubbles; `compact`:
-  `72 % · ↑ 1 h 30`). In the visual editor, every value/entity setting (solar & device `max_power`,
+  `72 % · ↑ 1 h 30`). Tapping the charge percentage under a battery bubble opens the `more-info`
+  dialog of its `soc_entity` directly (when backed by a single sensor, not averaged across multiple
+  packs), while tapping the bubble itself still opens the power sensor. In the visual editor, every value/entity setting (solar & device `max_power`,
   battery `capacity`, `min_soc`, `max_soc`) uses a uniform mode selector (*None* / *Fixed value* /
   *Entity*) showing only the chosen field.
 - A device, a group member or a solar / battery unit may be written as a **bare entity id**

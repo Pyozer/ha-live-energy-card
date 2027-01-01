@@ -30,10 +30,10 @@ import type {
   SolarConfig,
   SolarUnitConfig,
 } from '../types';
-import { readEnergyKwh, readPercent, readPercentAverage, type Reading } from '../units';
+import { entityIds, readEnergyKwh, readPercent, readPercentAverage, type Reading } from '../units';
 import { EXPORT_STATISTIC } from '../energy-today';
 import { hasEntity, powerShare, readMaxPower, readRef, shareStatus, type ModelContext } from './context';
-import { actionsFor, batteryIcon, cleanName, gridSecondary, nodeSecondary } from './format';
+import { actionsFor, batteryIcon, cleanName, gridSecondary, moreInfoActions, nodeSecondary } from './format';
 import type { NodeModel } from './types';
 
 /** Reading of one solar unit: its power in W (signed, 0 when unavailable). */
@@ -249,6 +249,15 @@ function solarNode(
   };
 }
 
+/**
+ * Entity directly backing a battery's displayed charge percentage: only when a single unique
+ * `soc_entity` provides it (not averaged across multiple battery sensors).
+ */
+function directSocEntity(units: readonly BatteryUnitReading[]): string | undefined {
+  const ids = new Set(units.flatMap((u) => entityIds(u.unit.config.soc_entity)));
+  return ids.size === 1 ? [...ids][0] : undefined;
+}
+
 /** A battery bubble: the whole source, or one of its units. */
 function batteryNode(
   ctx: ModelContext,
@@ -259,6 +268,7 @@ function batteryNode(
   power: { charge: number; discharge: number },
   available: boolean,
   look: NodeLook & { chargeColor: string },
+  socEntity?: string,
   isUnit = false,
 ): NodeModel {
   const { t, globalHide } = ctx;
@@ -306,6 +316,7 @@ function batteryNode(
     captionText,
     captionLayout,
     soc: pack.soc,
+    socActions: moreInfoActions(socEntity),
     ringArcs: batteryRing(pack.soc, pack.min_soc, pack.max_soc),
     low: belowReserve(pack),
     secondary: nodeSecondary(ctx.hass, bubble, ctx.todayEnergy.get(id)),
@@ -337,6 +348,23 @@ function solarSingle(ctx: ModelContext, src: SourceReadings, result: FlowResult,
   );
 }
 
+/** Default entity targeted by actions on a battery bubble: follows charge vs discharge when split. */
+function batteryPowerEntity(unit: BatteryUnitConfig, charging: boolean): string | undefined {
+  return (
+    unit.entity ??
+    (charging ? (unit.charge_entity ?? unit.discharge_entity) : (unit.discharge_entity ?? unit.charge_entity))
+  );
+}
+
+/** Default entity targeted by actions on the grid bubble: follows import vs export when split. */
+function gridPowerEntity(cfg: GridConfig, exporting: boolean): EntityRef | undefined {
+  if (hasEntity(cfg.entity)) return cfg.entity;
+  const [primary, fallback] = exporting
+    ? [cfg.export_entity, cfg.import_entity]
+    : [cfg.import_entity, cfg.export_entity];
+  return hasEntity(primary) ? primary : fallback;
+}
+
 /** The battery source as a single bubble, adding up its units. */
 function batterySingle(
   ctx: ModelContext,
@@ -345,15 +373,17 @@ function batterySingle(
   colors: SourceColors,
 ): NodeModel {
   const first = src.batteryUnits[0].unit.config;
+  const power = { charge: result.batteryCharge, discharge: result.batteryDischarge };
   return batteryNode(
     ctx,
     'battery',
     src.battery!,
-    first.entity ?? first.discharge_entity ?? first.charge_entity,
+    batteryPowerEntity(first, power.charge > 0),
     combinePacks(src.batteryUnits.map((u) => u.pack)),
-    { charge: result.batteryCharge, discharge: result.batteryDischarge },
+    power,
     src.batteryAvailable,
     { color: colors.battery, chargeColor: colors.batteryCharge, name: ctx.t('node.battery') },
+    directSocEntity(src.batteryUnits),
   );
 }
 
@@ -385,14 +415,16 @@ function unitNodes(
             maxPower,
           ),
         )
-      : src.batteryUnits.map(({ unit, charge, discharge, available, pack }) =>
-          batteryNode(
+      : src.batteryUnits.map((reading) => {
+          const { unit, charge, discharge, available, pack } = reading;
+          const power = { charge: shown(charge, ctx), discharge: shown(discharge, ctx) };
+          return batteryNode(
             ctx,
             unit.id,
             unit.config,
-            unit.config.entity ?? unit.config.discharge_entity ?? unit.config.charge_entity,
+            batteryPowerEntity(unit.config, power.charge > 0),
             pack,
-            { charge: shown(charge, ctx), discharge: shown(discharge, ctx) },
+            power,
             available,
             {
               color: resolveColor(unit.config.color, DEFAULT_COLORS.battery),
@@ -402,9 +434,10 @@ function unitNodes(
               ),
               name: unitName(ctx, group, unit),
             },
+            directSocEntity([reading]),
             true,
-          ),
-        );
+          );
+        });
   for (const node of units) node.unit = group;
   const available = group === 'solar' ? src.solarAvailable : src.batteryAvailable;
   const total = group === 'solar' ? result.solar : Math.abs(result.batteryDischarge - result.batteryCharge);
@@ -480,7 +513,7 @@ export function sourceNodes(
             ? t('state.importing')
             : undefined,
       secondary: gridSecondary(hass, cfg, ctx.todayEnergy.get('grid'), ctx.todayEnergy.get(EXPORT_STATISTIC)),
-      actions: actionsFor(cfg, cfg.entity ?? cfg.import_entity ?? cfg.export_entity),
+      actions: actionsFor(cfg, gridPowerEntity(cfg, exporting)),
     });
   }
 

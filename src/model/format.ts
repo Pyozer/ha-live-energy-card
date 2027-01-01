@@ -115,6 +115,11 @@ export function actionsFor(cfg: BubbleConfig | undefined, ref: EntityRef | undef
   };
 }
 
+/** Default `more-info` action for a single direct entity, or `undefined` when there is none. */
+export function moreInfoActions(entity: string | undefined): NodeActions | undefined {
+  return entity ? { entity, tap_action: { action: 'more-info' } } : undefined;
+}
+
 export function batteryIcon(soc: number | null | undefined, charging: boolean): string {
   if (soc === null || soc === undefined) return charging ? 'mdi:battery-charging' : 'mdi:battery-high';
   const level = Math.round(soc / 10) * 10;

@@ -27,6 +27,7 @@ export const fr: DeepStrings<typeof en> = {
     full_in: 'Pleine dans {time}',
     empty_in: 'Vide dans {time}',
     max_power_ratio: '{percent} % de la puissance maximale',
+    soc: 'Niveau de charge',
     unavailable: 'Indisponible',
   },
   ratio: {
